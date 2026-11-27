@@ -191,7 +191,8 @@ export function checkRepoUrl(repoUrl) {
   }
 }
 
-export function pairingFromReadiness(text, host) {
+export function pairingFromReadiness(text, address) {
+  const expected = new URL(address)
   for (const line of text.split('\n')) {
     let record
     try {
@@ -210,14 +211,14 @@ export function pairingFromReadiness(text, host) {
     if (typeof value !== 'string') {
       continue
     }
-    // The runtime must advertise the Route selected before it starts.
+    // The runtime must advertise the address selected before it starts.
     let advertised
     try {
       advertised = new URL(record.advertisedEndpoint)
     } catch {
       continue
     }
-    if (advertised.protocol !== 'wss:' || advertised.host !== host) {
+    if (advertised.protocol !== expected.protocol || advertised.host !== expected.host) {
       continue
     }
     return value
@@ -287,9 +288,9 @@ export class DevWorkspaceProvider {
     let started = false
     try {
       checkRepoUrl(repoUrl)
-      const host = await this.prepare(resource, repoUrl, paths, signal)
+      await this.prepare(resource, repoUrl, paths, signal)
       started = true
-      return await this.ready(resource, host, signal)
+      return await this.ready(resource, signal)
     } catch (error) {
       // Nothing runs in the agent namespace yet, so the caller can create the workspace
       // on its own host instead. A cancelled request never falls back.
@@ -300,7 +301,13 @@ export class DevWorkspaceProvider {
     }
   }
 
-  // Creates the Service, Route, and DevWorkspace, and returns the Route host.
+  // The parent reaches the child through its Service: the egress gateway refuses WebSocket
+  // upgrades and blocks direct connections to Routes, while NO_PROXY covers .svc.
+  address(resource) {
+    return `ws://${resource.name}.${resource.namespace}.svc:6768/`
+  }
+
+  // Creates the Service and the DevWorkspace.
   async prepare(resource, repoUrl, paths, signal) {
     const metadata = { name: resource.name, labels: this.config.labels }
     await this.client.request(
@@ -317,24 +324,6 @@ export class DevWorkspaceProvider {
       },
       signal
     )
-    // A subdomain keeps the host within DNS label limits, unlike <name>-<namespace>.
-    await this.client.request(
-      'POST',
-      paths.route,
-      {
-        apiVersion: 'route.openshift.io/v1',
-        kind: 'Route',
-        metadata,
-        spec: {
-          subdomain: resource.name,
-          to: { kind: 'Service', name: resource.name },
-          port: { targetPort: 6768 },
-          tls: { termination: 'edge', insecureEdgeTerminationPolicy: 'Redirect' }
-        }
-      },
-      signal
-    )
-    const host = await this.routeHost(resource, signal)
     const editor = await this.client.request(
       'GET',
       `${paths.template}/${this.config.template}`,
@@ -352,10 +341,10 @@ export class DevWorkspaceProvider {
         component.container.mountSources = true
         component.container.env = [
           ...(component.container.env ?? []).filter((env) => env.name !== 'ORCA_PAIRING_ADDRESS'),
-          { name: 'ORCA_PAIRING_ADDRESS', value: `wss://${host}/` }
+          { name: 'ORCA_PAIRING_ADDRESS', value: this.address(resource) }
         ]
       }
-      // The direct Route above is the only way in.
+      // The Service above is the only way in.
       for (const endpoint of component.container?.endpoints ?? []) {
         endpoint.exposure = 'internal'
       }
@@ -379,7 +368,6 @@ export class DevWorkspaceProvider {
       },
       signal
     )
-    return host
   }
 
   // Returns why this server cannot provision agent workspaces, or null when it can.
@@ -404,8 +392,7 @@ export class DevWorkspaceProvider {
     }
     for (const [group, resource] of [
       ['workspace.devfile.io', 'devworkspaces'],
-      ['', 'services'],
-      ['route.openshift.io', 'routes']
+      ['', 'services']
     ]) {
       let review
       try {
@@ -429,20 +416,7 @@ export class DevWorkspaceProvider {
     return null
   }
 
-  async routeHost(resource, signal) {
-    const paths = this.paths(resource)
-    for (let attempt = 0; attempt < 30; attempt++) {
-      const route = await this.get(paths.route, resource, signal)
-      const host = route.spec?.host || route.status?.ingress?.find((ingress) => ingress.host)?.host
-      if (host && /^[a-zA-Z0-9.-]+$/.test(host)) {
-        return host
-      }
-      await this.wait(1000, undefined, { signal })
-    }
-    throw new Error('OpenShift did not assign a Route hostname.')
-  }
-
-  async ready(resource, host, signal) {
+  async ready(resource, signal) {
     const paths = this.paths(resource)
     const deadline = Date.now() + this.config.timeoutMs
     while (Date.now() < deadline) {
@@ -479,7 +453,7 @@ export class DevWorkspaceProvider {
         } catch {
           signal?.throwIfAborted()
         }
-        const pairingCode = text && pairingFromReadiness(text, host)
+        const pairingCode = text && pairingFromReadiness(text, this.address(resource))
         if (pairingCode) {
           return {
             schemaVersion: 1,
@@ -518,14 +492,14 @@ export class DevWorkspaceProvider {
 
   async resume(resource, signal) {
     const paths = this.paths(resource)
-    const host = await this.routeHost(resource, signal)
     await this.owned('PATCH', paths.workspace, resource, { spec: { started: true } }, signal)
-    return this.ready(resource, host, signal)
+    return this.ready(resource, signal)
   }
 
   async destroy(resource) {
     const paths = this.paths(resource)
     const errors = []
+    // Environments created before pairing moved to the Service still have a Route.
     for (const path of [paths.workspace, paths.route, paths.service]) {
       try {
         await this.owned('DELETE', path, resource)
