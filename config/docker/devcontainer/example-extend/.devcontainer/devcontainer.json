@@ -1,0 +1,18 @@
+// Adds a project's toolchain and agent CLIs on top of the Orca image.
+{
+  "name": "Orca (extended)",
+  "build": { "dockerfile": "Dockerfile" },
+  "overrideCommand": false,
+  "remoteUser": "node",
+  "forwardPorts": [6768],
+  "portsAttributes": {
+    "6768": { "label": "Orca", "protocol": "http", "onAutoForward": "silent" }
+  },
+  "mounts": [
+    "source=orca-server-data,target=/home/node/.local/share/orca-server,type=volume",
+    // Agent logins survive rebuilds.
+    "source=orca-claude-config,target=/home/node/.claude,type=volume"
+  ],
+  "containerEnv": { "ORCA_PRINT_PAIRING": "1" },
+  "postAttachCommand": "orca-web-url"
+}
