@@ -33,6 +33,10 @@ export type AzureDevOpsBoardsApi = {
   loadAssignedWorkItems: (
     args: AzureDevOpsBoardsRepoArgs
   ) => Promise<AzureDevOpsAssignedWorkItemsPage>
+  /** Every assignee's open items in the team's area paths; not a backlog level. */
+  loadTeamWorkItems: (
+    args: AzureDevOpsBoardsRepoArgs & AzureDevOpsTeamRoute
+  ) => Promise<AzureDevOpsAssignedWorkItemsPage>
   getWorkItem: (
     args: AzureDevOpsBoardsRepoArgs & {
       id: number

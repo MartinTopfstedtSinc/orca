@@ -1325,6 +1325,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'azureDevOpsBoards.loadAssignedWorkItems': AzureDevOpsBoardsRepo,
   'azureDevOpsBoards.loadBacklog': AzureDevOpsBoardsBacklog,
   'azureDevOpsBoards.loadBoard': AzureDevOpsBoardsBoard,
+  'azureDevOpsBoards.loadTeamWorkItems': AzureDevOpsBoardsTeam,
   'bitbucket.connect': BitbucketConnectParams,
   'bitbucket.disconnect': null,
   'bitbucket.status': null,

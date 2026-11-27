@@ -32,12 +32,14 @@ import { useAzureDevOpsBoardView } from './use-azure-devops-board-view'
 import { useAzureDevOpsWorkItemWorktreeAction } from './use-azure-devops-work-item-worktree-action'
 import {
   useAzureDevOpsWorkItemsLoader,
+  useAzureDevOpsWorkItemsScope,
   type AzureDevOpsWorkItemsErrorStatus
 } from './use-azure-devops-work-items-loader'
 import type { AzureDevOpsBoardErrorStatus } from './use-azure-devops-board-loader'
 import type {
   AzureDevOpsTaskView,
-  AzureDevOpsViewSelectionSettings
+  AzureDevOpsViewSelectionSettings,
+  AzureDevOpsWorkItemsScope
 } from './task-page-azure-devops-team-selection-persistence'
 import { useAzureDevOpsViewStateSeeding } from './use-azure-devops-view-state-seeding'
 import { useAzureDevOpsWorkItemDetail } from './use-azure-devops-work-item-detail'
@@ -58,8 +60,10 @@ export type AzureDevOpsContentProps = {
   view: AzureDevOpsTaskView
   /** Null until the board for the selected level is loaded, or when the backlog is shown. */
   board: AzureDevOpsBoardProps | null
-  /** The project-wide, team-less Work items list and its own load state. */
+  /** The Work items list (assigned to me project-wide, or the team's) and its own load state. */
   workItems: {
+    scope: AzureDevOpsWorkItemsScope
+    teamName: string | null
     table: AzureDevOpsBacklogTableProps
     /** Rows before the filter bar, so "nothing assigned" reads differently from "nothing matches". */
     totalItemCount: number
@@ -161,7 +165,16 @@ export function useTaskPageAzureDevOpsState(model: TaskPageRuntimeHostsModel) {
     collapsedLaneIds,
     toggleLane
   } = useAzureDevOpsBoardView({ active, repo, teamRoute, level, view, reportNoBoard })
-  const assigned = useAzureDevOpsWorkItemsLoader({ active, repo, view })
+  const { scope: workItemsScope, selectScope: selectWorkItemsScope } = useAzureDevOpsWorkItemsScope(
+    { repoId: repo?.id ?? null, settings, updateSettings }
+  )
+  const assigned = useAzureDevOpsWorkItemsLoader({
+    active,
+    repo,
+    view,
+    scope: workItemsScope,
+    team: teamRoute
+  })
 
   const workItemTypes = useMemo(() => configuration?.workItemTypes ?? {}, [configuration])
   const allItems = useMemo(
@@ -263,6 +276,8 @@ export function useTaskPageAzureDevOpsState(model: TaskPageRuntimeHostsModel) {
     boardAvailable,
     boardPage: board,
     backlogUnhydratedItemCount: page?.unhydratedItemCount ?? 0,
+    workItemsScope,
+    selectWorkItemsScope,
     workItems: assigned.items,
     workItemsUnhydratedItemCount: assigned.unhydratedItemCount,
     workItemsTruncatedAtQueryLimit: assigned.truncatedAtQueryLimit,

@@ -9,5 +9,6 @@ export const azureDevOpsBoardsApi = {
   loadBoard: (args) => ipcRenderer.invoke('azureDevOpsBoards:loadBoard', args),
   loadAssignedWorkItems: (args) =>
     ipcRenderer.invoke('azureDevOpsBoards:loadAssignedWorkItems', args),
+  loadTeamWorkItems: (args) => ipcRenderer.invoke('azureDevOpsBoards:loadTeamWorkItems', args),
   getWorkItem: (args) => ipcRenderer.invoke('azureDevOpsBoards:getWorkItem', args)
 } satisfies PreloadApi['azureDevOpsBoards']

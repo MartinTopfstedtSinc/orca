@@ -74,6 +74,13 @@ export const AZURE_DEVOPS_BOARDS_METHODS = [
       service.loadAssignedWorkItems(registeredRepoArgs(runtime.listRepos(), params))
   }),
   defineMethod({
+    name: 'azureDevOpsBoards.loadTeamWorkItems',
+    permission: 'workspace',
+    params: AzureDevOpsBoardsTeam,
+    handler: async (params, { runtime }) =>
+      service.loadTeamWorkItems(registeredRepoArgs(runtime.listRepos(), params))
+  }),
+  defineMethod({
     name: 'azureDevOpsBoards.getWorkItem',
     permission: 'workspace',
     params: AzureDevOpsBoardsWorkItem,

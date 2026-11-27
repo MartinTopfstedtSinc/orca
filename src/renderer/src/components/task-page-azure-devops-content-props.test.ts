@@ -104,6 +104,8 @@ function props(
     status: 'ready',
     errorMessage: null,
     projectLabel: 'acme/Project',
+    workItemsScope: 'assignedToMe',
+    selectWorkItemsScope: vi.fn(),
     workItems: overrides.workItems ?? [],
     workItemsUnhydratedItemCount: 0,
     workItemsTruncatedAtQueryLimit: null,

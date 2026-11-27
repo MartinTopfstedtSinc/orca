@@ -1,14 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
-import type { AzureDevOpsRepoIdentity } from '@/store/slices/azure-devops-boards'
+import {
+  azureDevOpsWorkItemsKey,
+  type AzureDevOpsRepoIdentity,
+  type AzureDevOpsWorkItemsQuery
+} from '@/store/slices/azure-devops-boards'
 import type {
   AzureDevOpsAssignedWorkItemsPage,
   AzureDevOpsWorkItem
 } from '../../../shared/azure-devops/boards-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { resolveAzureDevOpsLoadFailure } from './task-page-azure-devops-backlog-level-selection'
-import type { AzureDevOpsTaskView } from './task-page-azure-devops-team-selection-persistence'
+import {
+  azureDevOpsWorkItemsScopeKey,
+  persistAzureDevOpsViewSelection,
+  readAzureDevOpsWorkItemsScope,
+  type AzureDevOpsTaskView,
+  type AzureDevOpsViewSelectionSettings,
+  type AzureDevOpsWorkItemsScope
+} from './task-page-azure-devops-team-selection-persistence'
+import type { AzureDevOpsTeamRoute } from '../../../shared/azure-devops/boards-repo-resolution'
 
 export type AzureDevOpsWorkItemsLoadStatus = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -19,9 +31,9 @@ export type AzureDevOpsWorkItemsErrorStatus = ReturnType<
 
 const NO_ITEMS: AzureDevOpsWorkItem[] = []
 
-/** The loaded page carries its repo, so a repo switch drops it with no reset effect. */
+/** The loaded page carries its query key, so a repo, scope or team switch drops it with no reset effect. */
 type KeyedWorkItems = {
-  repoId: string
+  key: string
   status: Exclude<AzureDevOpsWorkItemsLoadStatus, 'idle'>
   page: AzureDevOpsAssignedWorkItemsPage | null
   errorStatus: AzureDevOpsWorkItemsErrorStatus | null
@@ -29,13 +41,16 @@ type KeyedWorkItems = {
 }
 
 /**
- * The project's work items assigned to the signed-in user, loaded only while the
- * Work items view is shown. No team or level: this view is scoped by project alone.
+ * The Work items list, loaded only while that view is shown: the signed-in user's items
+ * project-wide, or every assignee's open items in the selected team's areas.
  */
 export function useAzureDevOpsWorkItemsLoader(args: {
   active: boolean
   repo: Repo | null
   view: AzureDevOpsTaskView
+  scope: AzureDevOpsWorkItemsScope
+  /** Null until the team is known; the team scope waits for it. */
+  team: AzureDevOpsTeamRoute | null
 }): {
   items: AzureDevOpsWorkItem[]
   unhydratedItemCount: number
@@ -59,10 +74,20 @@ export function useAzureDevOpsWorkItemsLoader(args: {
         : { id: repoId, path: repoPath, connectionId: repoConnectionId },
     [repoId, repoPath, repoConnectionId]
   )
-  const { readAzureDevOpsAssignedWorkItems, loadAzureDevOpsAssignedWorkItems } = useAppStore(
+  const { scope } = args
+  const teamName = args.team?.teamName ?? null
+  const teamId = args.team?.teamId ?? null
+  const query = useMemo<AzureDevOpsWorkItemsQuery | null>(() => {
+    if (scope === 'assignedToMe') {
+      return { scope: 'assignedToMe' }
+    }
+    return teamName === null ? null : { scope: 'team', team: { teamName, teamId } }
+  }, [scope, teamName, teamId])
+  const queryKey = repo && query ? azureDevOpsWorkItemsKey(repo, query) : null
+  const { readAzureDevOpsWorkItems, loadAzureDevOpsWorkItems } = useAppStore(
     useShallow((s) => ({
-      readAzureDevOpsAssignedWorkItems: s.readAzureDevOpsAssignedWorkItems,
-      loadAzureDevOpsAssignedWorkItems: s.loadAzureDevOpsAssignedWorkItems
+      readAzureDevOpsWorkItems: s.readAzureDevOpsWorkItems,
+      loadAzureDevOpsWorkItems: s.loadAzureDevOpsWorkItems
     }))
   )
 
@@ -70,30 +95,30 @@ export function useAzureDevOpsWorkItemsLoader(args: {
   const [refreshNonce, setRefreshNonce] = useState(0)
   // Why: consumed by the load it triggered, so a later view switch goes back to the cache.
   const forceNextLoadRef = useRef(false)
-  const current = loaded !== null && loaded.repoId === repoId ? loaded : null
+  const current = loaded !== null && loaded.key === queryKey ? loaded : null
 
   useEffect(() => {
-    if (!active || !repo || view !== 'workItems') {
+    if (!active || !repo || view !== 'workItems' || query === null) {
       return
     }
     let cancelled = false
     const force = forceNextLoadRef.current
-    const cached = readAzureDevOpsAssignedWorkItems(repo)
+    const key = azureDevOpsWorkItemsKey(repo, query)
+    const cached = readAzureDevOpsWorkItems(repo, query)
     // A refresh keeps the current rows on screen while the reload runs.
     setLoaded((previous) => ({
-      repoId: repo.id,
+      key,
       status: cached !== null && cached.fresh && !force ? 'ready' : 'loading',
-      page:
-        cached?.page ?? (previous !== null && previous.repoId === repo.id ? previous.page : null),
+      page: cached?.page ?? (previous !== null && previous.key === key ? previous.page : null),
       errorStatus: null,
       errorMessage: null
     }))
     // Why: the slice honours its own TTL, so an unforced call is a no-op on a fresh cache.
-    void loadAzureDevOpsAssignedWorkItems(repo, { force })
+    void loadAzureDevOpsWorkItems(repo, query, { force })
       .then((page) => {
         if (!cancelled) {
           setLoaded({
-            repoId: repo.id,
+            key,
             status: 'ready',
             page,
             errorStatus: null,
@@ -106,7 +131,7 @@ export function useAzureDevOpsWorkItemsLoader(args: {
           // Why: an unreachable SSH host is not a query failure; the page shows its own notice.
           const failure = resolveAzureDevOpsLoadFailure(error)
           setLoaded({
-            repoId: repo.id,
+            key,
             status: 'error',
             page: null,
             errorStatus: failure.status,
@@ -122,14 +147,7 @@ export function useAzureDevOpsWorkItemsLoader(args: {
     return () => {
       cancelled = true
     }
-  }, [
-    active,
-    repo,
-    view,
-    refreshNonce,
-    readAzureDevOpsAssignedWorkItems,
-    loadAzureDevOpsAssignedWorkItems
-  ])
+  }, [active, repo, view, query, refreshNonce, readAzureDevOpsWorkItems, loadAzureDevOpsWorkItems])
 
   const refresh = useCallback(() => {
     forceNextLoadRef.current = true
@@ -146,4 +164,37 @@ export function useAzureDevOpsWorkItemsLoader(args: {
     refresh,
     refreshing: current?.status === 'loading'
   }
+}
+
+/** The Work items scope for the repo: restored from settings, written back on a pick. */
+export function useAzureDevOpsWorkItemsScope(args: {
+  repoId: string | null
+  settings: AzureDevOpsViewSelectionSettings | null | undefined
+  updateSettings: (patch: AzureDevOpsViewSelectionSettings) => Promise<unknown>
+}): { scope: AzureDevOpsWorkItemsScope; selectScope: (scope: AzureDevOpsWorkItemsScope) => void } {
+  const { repoId, settings, updateSettings } = args
+  // Why: the pick carries its repo, so switching repos falls back to that repo's stored scope.
+  const [picked, setPicked] = useState<{
+    repoId: string | null
+    scope: AzureDevOpsWorkItemsScope
+  } | null>(null)
+  const scope =
+    picked !== null && picked.repoId === repoId
+      ? picked.scope
+      : readAzureDevOpsWorkItemsScope(settings, repoId)
+  const selectScope = useCallback(
+    (next: AzureDevOpsWorkItemsScope) => {
+      setPicked({ repoId, scope: next })
+      if (repoId !== null) {
+        persistAzureDevOpsViewSelection({
+          key: azureDevOpsWorkItemsScopeKey(repoId),
+          view: next,
+          settings,
+          updateSettings
+        })
+      }
+    },
+    [repoId, settings, updateSettings]
+  )
+  return { scope, selectScope }
 }

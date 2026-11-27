@@ -25,7 +25,10 @@ import type {
   AzureDevOpsBacklogLevel,
   AzureDevOpsTeam
 } from '../../../../../shared/azure-devops/boards-types'
-import type { AzureDevOpsTaskView } from '@/components/task-page-azure-devops-team-selection-persistence'
+import type {
+  AzureDevOpsTaskView,
+  AzureDevOpsWorkItemsScope
+} from '@/components/task-page-azure-devops-team-selection-persistence'
 
 export type AzureDevOpsToolbarProps = {
   teams: AzureDevOpsTeam[]
@@ -36,6 +39,8 @@ export type AzureDevOpsToolbarProps = {
   onSelectLevel: (levelId: string) => void
   view: AzureDevOpsTaskView
   onSelectView: (view: AzureDevOpsTaskView) => void
+  workItemsScope: AzureDevOpsWorkItemsScope
+  onSelectWorkItemsScope: (scope: AzureDevOpsWorkItemsScope) => void
   boardAvailable: boolean
   showParents: boolean
   onToggleShowParents: (next: boolean) => void
@@ -96,35 +101,41 @@ function BacklogViewOptions(props: AzureDevOpsToolbarProps): React.JSX.Element {
   )
 }
 
-/** Team and level scope the backlog and the board; the Work items view is project-wide. */
+function TeamPicker(props: AzureDevOpsToolbarProps): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm">
+          <Users className="size-3.5" />
+          {props.selectedTeamName ??
+            t('auto.components.TaskPage.azureDevOps.pickTeam', 'Pick a team')}
+          <ChevronDown className="size-3.5 opacity-60" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {props.teams.map((team) => (
+          <DropdownMenuItem key={team.id} onSelect={() => props.onSelectTeam(team.name)}>
+            {team.name}
+            {team.isDefault ? (
+              <span className="ml-2 text-[11px] text-muted-foreground">
+                {t('auto.components.TaskPage.azureDevOps.defaultTeam', 'default')}
+              </span>
+            ) : null}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Team and level scope the backlog and the board. */
 function TeamAndLevelPickers(props: AzureDevOpsToolbarProps): React.JSX.Element {
   const t = useTranslate()
   const selectedLevel = props.levels.find((l) => l.id === props.selectedLevelId) ?? null
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm">
-            <Users className="size-3.5" />
-            {props.selectedTeamName ??
-              t('auto.components.TaskPage.azureDevOps.pickTeam', 'Pick a team')}
-            <ChevronDown className="size-3.5 opacity-60" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          {props.teams.map((team) => (
-            <DropdownMenuItem key={team.id} onSelect={() => props.onSelectTeam(team.name)}>
-              {team.name}
-              {team.isDefault ? (
-                <span className="ml-2 text-[11px] text-muted-foreground">
-                  {t('auto.components.TaskPage.azureDevOps.defaultTeam', 'default')}
-                </span>
-              ) : null}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-
+      <TeamPicker {...props} />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm">
@@ -145,11 +156,43 @@ function TeamAndLevelPickers(props: AzureDevOpsToolbarProps): React.JSX.Element 
   )
 }
 
+/** Assigned to me is project-wide; All is every assignee in the picked team's areas. */
+function WorkItemsScopePicker(props: AzureDevOpsToolbarProps): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        value={props.workItemsScope}
+        onValueChange={(value) => {
+          if (value === 'assignedToMe' || value === 'all') {
+            props.onSelectWorkItemsScope(value)
+          }
+        }}
+      >
+        <ToggleGroupItem value="assignedToMe">
+          {t('auto.components.TaskPage.azureDevOps.workItemsScope.assignedToMe', 'Assigned to me')}
+        </ToggleGroupItem>
+        <ToggleGroupItem value="all">
+          {t('auto.components.TaskPage.azureDevOps.workItemsScope.all', 'All')}
+        </ToggleGroupItem>
+      </ToggleGroup>
+      {props.workItemsScope === 'all' ? <TeamPicker {...props} /> : null}
+    </>
+  )
+}
+
 export function AzureDevOpsToolbar(props: AzureDevOpsToolbarProps): React.JSX.Element {
   const t = useTranslate()
   return (
     <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-      {props.view === 'workItems' ? null : <TeamAndLevelPickers {...props} />}
+      {props.view === 'workItems' ? (
+        <WorkItemsScopePicker {...props} />
+      ) : (
+        <TeamAndLevelPickers {...props} />
+      )}
 
       <div className="ml-auto flex items-center gap-2">
         {props.view === 'backlog' ? <ShowParentsToggle {...props} /> : null}

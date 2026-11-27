@@ -16,7 +16,10 @@ import {
 } from '../../../shared/azure-devops/boards-repo-resolution'
 import { isAzureDevOpsReviewCreationAuthenticated } from '../pull-request-creation'
 import { getAzureDevOpsRepoRef, type AzureDevOpsRepoRef } from '../repository-ref'
-import { loadAzureDevOpsAssignedWorkItems } from './assigned-work-items-client'
+import {
+  loadAzureDevOpsAssignedWorkItems,
+  loadAzureDevOpsTeamWorkItems
+} from './work-items-view-client'
 import { loadAzureDevOpsBacklogPage } from './backlog-client'
 import { getAzureDevOpsBacklogViewSettings } from './backlog-view-settings-client'
 import { getAzureDevOpsBacklogConfiguration } from './board-configuration-client'
@@ -42,6 +45,9 @@ export type AzureDevOpsBoardsService = {
   ) => Promise<AzureDevOpsBoardPage | null>
   loadAssignedWorkItems: (
     args: AzureDevOpsBoardsRepoArgs
+  ) => Promise<AzureDevOpsAssignedWorkItemsPage>
+  loadTeamWorkItems: (
+    args: AzureDevOpsBoardsRepoArgs & AzureDevOpsTeamRoute
   ) => Promise<AzureDevOpsAssignedWorkItemsPage>
   getWorkItem: (
     args: AzureDevOpsBoardsRepoArgs & { id: number; cachedIds?: number[] }
@@ -114,6 +120,11 @@ export function createAzureDevOpsBoardsService(
       ),
     loadAssignedWorkItems: async (args) =>
       loadAzureDevOpsAssignedWorkItems((await resolveRepo(args)).repo),
+    loadTeamWorkItems: async (args) =>
+      loadAzureDevOpsTeamWorkItems(
+        (await resolveRepo(args)).repo,
+        azureDevOpsTeamRouteSegment(args)
+      ),
     getWorkItem: async (args) =>
       getAzureDevOpsWorkItemDetail((await resolveRepo(args)).repo, args.id, {
         cachedIds: args.cachedIds ?? []

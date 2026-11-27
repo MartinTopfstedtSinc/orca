@@ -4775,7 +4775,10 @@
           "workItems": {
             "queryLimit": "Only the {{value0}} most recently changed work items are shown, so the filters above cannot reach the rest. Narrow the list in Azure DevOps.",
             "loadFailed": "Couldn’t load your Azure DevOps work items: {{value0}}",
-            "empty": "No work items in this project are assigned to you."
+            "empty": "No work items in this project are assigned to you.",
+            "pickTeam": "Pick a team to list its work items.",
+            "emptyTeam": "No open work items in {{value0}}’s area paths are visible to this connection.",
+            "teamScopeCaption": "Open work items in {{value0}}’s area paths that this connection can read. Items your access hides are not listed."
           },
           "backlog": {
             "unhydratedItems_one": "{{count}} work item couldn’t be loaded and is missing from this list. Refresh to try again.",
@@ -4854,7 +4857,11 @@
           "noLevels": "This team has no visible backlog levels.",
           "itemMissing": "Work item not found.",
           "linkUnavailable": "Couldn’t link this work item. Reload the backlog and try again.",
-          "unparented": "Unparented {{value0}}"
+          "unparented": "Unparented {{value0}}",
+          "workItemsScope": {
+            "assignedToMe": "Assigned to me",
+            "all": "All"
+          }
         },
         "backlogMdReadFailed": "Couldn’t read tasks in {{project}}: {{reason}}",
         "backlogMdEmptyTitle": "No Backlog.md tasks here",
