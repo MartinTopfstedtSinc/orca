@@ -81,6 +81,10 @@ register_workspaces() {
   local dir
   for dir in "${ORCA_WORKSPACES_ROOT:-/workspaces}"/*/; do
     [ -e "${dir}.git" ] || continue
+    # A bind mount owned by another uid trips git's ownership check; the user mounted it to work in.
+    if ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
+      git config --global --add safe.directory "${dir%/}"
+    fi
     if orca repo add --path "${dir%/}" >/dev/null; then
       echo "Registered ${dir%/} in Orca"
     else

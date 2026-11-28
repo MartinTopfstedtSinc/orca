@@ -35,6 +35,7 @@ Build arguments and secrets:
 | `NODE_BUILD_IMAGE`               | `docker.io/library/node:24-bookworm`      | Builder base; point it at a registry mirror if Docker Hub is blocked    |
 | `NODE_RUNTIME_IMAGE`             | `docker.io/library/node:24-bookworm-slim` | Runtime base                                                            |
 | `ORCA_SOURCE_COMMIT`             | required                                  | Full commit the build pins Orca's skills to (the context has no `.git`) |
+| `OS_PACKAGES`                    | git, curl, ssh, procps, less, lsof, sudo  | apt packages for the runtime; empty when the base already has them      |
 | `--secret id=extra-ca,src=<pem>` | none                                      | Root CA(s) of a TLS-inspecting proxy; used by the build stage only      |
 
 The build honours `HTTP(S)_PROXY` from the build environment.
@@ -42,7 +43,7 @@ The build honours `HTTP(S)_PROXY` from the build environment.
 ## Run without a devcontainer
 
 ```sh
-docker run --rm -it -p 127.0.0.1:6768:6768 -e ORCA_BIND=0.0.0.0 \
+docker run --rm -it --init -p 127.0.0.1:6768:6768 -e ORCA_BIND=0.0.0.0 \
   -v orca-server-data:/home/node/.local/share/orca-server \
   -v "$PWD:/workspaces/$(basename "$PWD")" \
   localhost/orca-devcontainer:dev
@@ -57,9 +58,8 @@ Desktop Orca:       orca://pair?code=…
 ```
 
 Open the first link in a browser, or add the second in desktop Orca under Settings → Remote Orca
-Servers → Add Server. Print them again with `docker exec <container> orca-web-url`; make a fresh
-one with `orca pair --rotate --address 127.0.0.1` inside the container (without `--address`,
-`orca pair` advertises the container's own network address, which your browser can't reach).
+Servers → Add Server. Print them again with `docker exec <container> orca-web-url`. A link pairs
+one client; restart the container for a fresh one.
 
 `ORCA_BIND=0.0.0.0` is needed for `-p` because Docker forwards to the container's network
 interface, not its loopback. Publish on `127.0.0.1:` as above so only your machine reaches it.
@@ -71,6 +71,7 @@ The links name `orcad`'s own port, so publish the same port on the host
 Copy `example/.devcontainer` into a project, or `example-extend/.devcontainer` to add your
 toolchain and agent CLIs (Claude Code, Codex) on top. Then open the folder in a container.
 
+- `init: true` reaps exited terminal processes (`docker run --init` does the same).
 - `overrideCommand: false` keeps the image's entrypoint, which supervises `orcad`. With the
   default (`true`) the entrypoint never runs; start Orca from
   `"postStartCommand": "orca-devcontainer-entrypoint --background"` instead.
@@ -97,7 +98,8 @@ asks for your login before forwarding anything.
 - The browser client talks plain `ws://` to `orcad`; the payload is end-to-end encrypted with
   the key pinned at pairing, but use `wss://` through a proxy for anything off your machine.
 - The image runs as `node` (uid 1000), which has passwordless `sudo` like other devcontainer
-  images, so agents can install packages. Drop `/etc/sudoers.d/node` in a derived image to remove it.
+  images, so agents can install packages. Drop `/etc/sudoers.d/node` in a derived image to remove it
+  (images built with an empty `OS_PACKAGES` have no `sudo`).
 
 ## Environment
 

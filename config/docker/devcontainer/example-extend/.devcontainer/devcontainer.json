@@ -3,6 +3,8 @@
   "name": "Orca (extended)",
   "build": { "dockerfile": "Dockerfile" },
   "overrideCommand": false,
+  // Reaps exited terminal processes.
+  "init": true,
   "remoteUser": "node",
   "forwardPorts": [6768],
   "portsAttributes": {
