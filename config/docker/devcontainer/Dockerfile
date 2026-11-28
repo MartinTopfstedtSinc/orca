@@ -59,17 +59,23 @@ RUN --mount=type=cache,target=/root/.cache/orca-node-runtime \
     done && \
     mkdir -p /stage/server && \
     tar -xzf "out/orca-server/orca-server-linux-${arch}.tar.gz" -C /stage/server --strip-components=1
-RUN pnpm run build:web && cp -r out/web /stage/web && cp -r skills /stage/skills
+# A checkout made under a strict umask keeps owner-only files; the runtime user must read them all.
+RUN pnpm run build:web && cp -r out/web /stage/web && cp -r skills /stage/skills && \
+    chmod -R a+rX /stage
 
 FROM ${NODE_RUNTIME_IMAGE}
 
-# git and ssh for repos, procps/lsof for orcad's process and port scans, tini to reap terminals.
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends \
-      bash ca-certificates curl git less lsof openssh-client procps sudo tini && \
-    rm -rf /var/lib/apt/lists/* && \
+# git and ssh for repos, procps for orcad's process scans. Pass an empty list when the runtime base
+# already has them (node:24-bookworm does, except less, lsof and sudo) and apt can't reach a mirror.
+ARG OS_PACKAGES="ca-certificates curl git less lsof openssh-client procps sudo"
+RUN if [ -n "$OS_PACKAGES" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends $OS_PACKAGES && \
+      rm -rf /var/lib/apt/lists/*; \
+    fi && \
     corepack enable && \
-    echo 'node ALL=(root) NOPASSWD:ALL' > /etc/sudoers.d/node && chmod 0440 /etc/sudoers.d/node
+    if [ -d /etc/sudoers.d ]; then \
+      echo 'node ALL=(root) NOPASSWD:ALL' > /etc/sudoers.d/node && chmod 0440 /etc/sudoers.d/node; \
+    fi
 
 COPY --from=build /stage/server /opt/orca/server
 COPY --from=build /stage/web /opt/orca/web
@@ -92,4 +98,5 @@ RUN mkdir -p "$ORCA_USER_DATA" /home/node/.claude /home/node/.codex /home/node/.
 WORKDIR /workspaces
 EXPOSE 6768
 
-ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/orca-devcontainer-entrypoint"]
+# Run with an init (devcontainer "init": true, docker run --init) so exited terminals are reaped.
+ENTRYPOINT ["/usr/local/bin/orca-devcontainer-entrypoint"]

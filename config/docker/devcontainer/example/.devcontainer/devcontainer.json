@@ -4,6 +4,8 @@
   "image": "localhost/orca-devcontainer:dev",
   // Keep the image's entrypoint: it supervises orcad and restarts it if it exits.
   "overrideCommand": false,
+  // Reaps exited terminal processes.
+  "init": true,
   "remoteUser": "node",
   "forwardPorts": [6768],
   "portsAttributes": {
