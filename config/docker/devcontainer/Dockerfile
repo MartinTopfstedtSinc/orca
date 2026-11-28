@@ -48,9 +48,15 @@ RUN --mount=type=cache,target=/root/.cache/orca-node-runtime \
     for attempt in 1 2 3 4 5; do \
       pnpm build:orcad-template --targets "linux-${arch}-glibc" && break; \
       [ "$attempt" = 5 ] && exit 1; sleep 15; \
+    done
+RUN --mount=type=cache,target=/root/.cache/orca-node-runtime \
+    export ORCA_NODE_RUNTIME_CACHE_DIR=/root/.cache/orca-node-runtime && \
+    case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac && \
+    for attempt in 1 2 3 4 5; do \
+      node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
+        --template out/orcad-template --target "linux-${arch}-glibc" --out-dir out/orca-server && break; \
+      [ "$attempt" = 5 ] && exit 1; sleep 15; \
     done && \
-    node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
-      --template out/orcad-template --target "linux-${arch}-glibc" --out-dir out/orca-server && \
     mkdir -p /stage/server && \
     tar -xzf "out/orca-server/orca-server-linux-${arch}.tar.gz" -C /stage/server --strip-components=1
 RUN pnpm run build:web && cp -r out/web /stage/web && cp -r skills /stage/skills
