@@ -4,3 +4,4 @@ out
 mobile/.expo
 mobile/dist
 **/.DS_Store
+src/packages/*/dist

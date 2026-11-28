@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -163,6 +164,12 @@ process.stdout.write('ORCA_SERVE_RUNTIME ' + JSON.stringify(selection) + '\\n')
 /** Node's notice ships with its binary; it comes from the same hash-checked archive. */
 async function copyNodeLicense(target, destination) {
   const asset = pinnedNodeRuntimeAsset(target)
+  // An unpacked official release running these exact bytes keeps the archive's LICENSE beside bin/.
+  const unpackedLicense = join(dirname(process.execPath), '..', 'LICENSE')
+  if (existsSync(unpackedLicense) && sha256(process.execPath) === asset.executableSha256) {
+    copyFileSync(unpackedLicense, destination)
+    return
+  }
   const cacheDir = pinnedNodeCacheDir()
   const archive = await fetchPinnedFile({
     url: nodeRuntimeReleaseUrl(asset.source, asset.archive),
