@@ -68,7 +68,7 @@ export function readProjectionMobileSnapshots(
 export function readProjectionAttentionKeys(data: AgentStatusProjectionState): string[] {
   const keys: string[] = []
   for (const [key, row] of data.countedRows) {
-    if (row.bucket === 'attention' && data.activeDashboardOwners.has(row.owner)) {
+    if (row.bucket === 'attention' && data.activeDashboardOwners?.has(row.owner)) {
       keys.push(key)
     }
   }
