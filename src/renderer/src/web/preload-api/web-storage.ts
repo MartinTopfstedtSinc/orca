@@ -38,6 +38,20 @@ export function writeJson<T>(key: string, value: T): void {
   window.localStorage.setItem(key, JSON.stringify(value))
 }
 
+/** localStorage entries can be empty or corrupted; only plain objects count as stored state. */
+export function isStoredJsonObject(key: string): boolean {
+  const raw = window.localStorage.getItem(key)
+  if (!raw) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+  } catch {
+    return false
+  }
+}
+
 export function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }

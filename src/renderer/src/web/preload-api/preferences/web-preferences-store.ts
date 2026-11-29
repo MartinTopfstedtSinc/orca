@@ -26,28 +26,21 @@ import {
 } from '../../runtime/client/web-runtime-session'
 import { zcodePlanSiteOwner, settingsForZcodePlanSiteOwner } from './web-zcode-plan-site'
 import * as cardPreferences from '../workspaces/web-worktree-card-style-sync'
-import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
+import {
+  SETTINGS_STORAGE_KEY,
+  UI_STORAGE_KEY,
+  isStoredJsonObject,
+  readJson,
+  writeJson
+} from '../web-storage'
 
 export type WebSettingsApi = NonNullable<PreloadApi['settings']>
 type SettingsResult = { settings: Partial<GlobalSettings> }
 
-function isStoredSettingsObject(raw: string | null): boolean {
-  if (!raw) {
-    return false
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
-  } catch {
-    return false
-  }
-}
-
 export function getStoredSettings(): GlobalSettings {
   webRuntimeState.activeEnvironment ??= readStoredWebRuntimeEnvironment()
   const defaults = { ...getDefaultSettings('~'), artifactSharingEnabled: false } // Host grants it.
-  const rawStoredSettings = window.localStorage.getItem(SETTINGS_STORAGE_KEY)
-  const hasStoredSettings = isStoredSettingsObject(rawStoredSettings)
+  const hasStoredSettings = isStoredJsonObject(SETTINGS_STORAGE_KEY)
   const stored = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
   const migratedStored = migrateStoredWebSettings(stored)
   if (hasStoredSettings && typeof migratedStored.experimentalAppRail !== 'boolean') {
@@ -168,7 +161,8 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
     if (zcodePlanSiteOwner(currentEnvironment) === requestedSiteOwner) {
       webRuntimeState.zcodePlanSiteRuntimeOwner = requestedSiteOwner
       const site = result.settings.zcodePlanSite
-      webRuntimeState.zcodePlanSiteRuntimeValue = site === 'zai' || site === 'bigmodel' ? site : null
+      webRuntimeState.zcodePlanSiteRuntimeValue =
+        site === 'zai' || site === 'bigmodel' ? site : null
     }
     if (
       result.settings.minimaxEndpoint === 'overseas' ||
