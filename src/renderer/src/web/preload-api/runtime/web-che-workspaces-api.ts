@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type { KnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
@@ -108,7 +109,10 @@ export function createWebCheWorkspacesApi(): EphemeralVmApi {
       command: null,
       payloadJson: '{}',
       cleanupDisabled: false,
-      message: 'This environment is managed through the Che DevWorkspace API.'
+      message: translate(
+        'auto.web.webPreloadApi.cheEnvironmentManaged',
+        'This environment is managed through the Che DevWorkspace API.'
+      )
     }),
     // Agent environments clone on the cluster, so the browser holds no pending checkouts.
     publishPendingCheckouts: () => undefined,

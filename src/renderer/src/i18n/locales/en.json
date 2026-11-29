@@ -2456,6 +2456,7 @@
         "keepSavedServer": "Keep saved server"
       },
       "webPreloadApi": {
+        "cheEnvironmentManaged": "This environment is managed through the Che DevWorkspace API.",
         "aiVaultUnavailableForHost": "Agent Session History is not available for this execution host.",
         "runtimeEnvironmentManuallyDisconnected": "Runtime environment is manually disconnected.",
         "loopbackPairingBlocked": "This access link points back to this device.",
@@ -3167,6 +3168,7 @@
         "chatOpenHideDetails": "Hide details"
       },
       "ephemeralVmWorktreeCreation": {
+        "agentEnvironmentUnavailable": "Creating the workspace here: an agent environment is not available.",
         "sparseCheckoutUnsupported": "Provisioned-root recipes do not support sparse checkout."
       },
       "worktreeJumpNavigation": {
@@ -14792,6 +14794,7 @@
           "selectConfigGroup": "Select all hosts from ~/.ssh/config"
         },
         "serverList": {
+          "agentEnvironments": "Agent environments",
           "addTitle": "Add server",
           "installNoHosts": "No SSH hosts without an Orca server.",
           "installHostHelp": "Only hosts without an Orca server.",

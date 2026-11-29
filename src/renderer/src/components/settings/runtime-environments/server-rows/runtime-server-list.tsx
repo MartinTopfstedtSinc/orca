@@ -152,7 +152,7 @@ export function RuntimeServerList({
         const agentHeading =
           environment.id === firstAgentId ? (
             <h3 className="px-3 py-2 text-xs font-medium text-muted-foreground">
-              Agent environments
+              {t('auto.components.settings.serverList.agentEnvironments', 'Agent environments')}
             </h3>
           ) : null
         // Preserve the managed-servers deep link on the first managed row.

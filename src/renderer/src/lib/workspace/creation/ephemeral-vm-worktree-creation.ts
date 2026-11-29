@@ -89,9 +89,13 @@ async function prepareEphemeralVmRecipeRequest(
 Creating the workspace here instead.
 `
       )
-      toast.info('Creating the workspace here: an agent environment is not available.', {
-        description: preparedTarget.error
-      })
+      toast.info(
+        translate(
+          'auto.lib.ephemeralVmWorktreeCreation.agentEnvironmentUnavailable',
+          'Creating the workspace here: an agent environment is not available.'
+        ),
+        { description: preparedTarget.error }
+      )
       useAppStore.getState().updatePendingWorktreeCreation(creationId, {
         phase: 'fetching',
         request: localRequest
