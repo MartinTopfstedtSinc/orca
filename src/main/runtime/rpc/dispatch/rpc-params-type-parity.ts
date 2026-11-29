@@ -13,7 +13,7 @@ type UncataloguedMethod =
   | 'emulator.install'
   | 'orchestration.send'
   | 'orchestration.taskUpdate'
-  | (typeof CHE_WORKSPACE_METHODS)[number]['name']
+  | Exclude<(typeof CHE_WORKSPACE_METHODS)[number]['name'], RpcMethodName>
 
 type IsAny<T> = 0 extends 1 & T ? true : false
 
