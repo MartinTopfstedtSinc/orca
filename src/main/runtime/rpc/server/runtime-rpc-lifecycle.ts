@@ -12,10 +12,9 @@ import {
   WebSocketTransport
 } from '../transports/websocket/ws-transport'
 import {
-  clearWsFallbackPort,
+  recordWebSocketFallbackOutcome,
   readWsFallbackPort,
-  wsFallbackPortLadder,
-  writeWsFallbackPort
+  wsFallbackPortLadder
 } from '../transports/websocket/ws-fallback-port-store'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
@@ -119,7 +118,9 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         this.pairingInitializationFailure = pairingIdentity.failure
       } else {
         this.deviceRegistry = pairingIdentity.deviceRegistry
-        this.deviceRegistry.setOnPairedDevicesChanged(() => this.onPairedDevicesChanged?.())
+        this.deviceRegistry.setOnPairedDevicesChanged(() => this.announcePairedDevicesChanged())
+        // Servers that came into contact before the phone list was readable are checked now.
+        this.queueRelayPhonesChanged()
         this.e2eeKeypair = pairingIdentity.e2eeKeypair
         this.pairingInitializationFailure = null
         this.hostDescriptor = await loadHostDescriptor(this.userDataPath)
@@ -140,11 +141,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
             // Persist fallback ports for paired endpoints (STA-1511); explicit zero remains random for E2E.
             ...(this.wsPort !== 0 ? { fallbackPort: readWsFallbackPort(this.userDataPath) } : {})
           })
-          if (this.wsPort !== 0 && transport.resolvedPort !== this.wsPort) {
-            writeWsFallbackPort(this.userDataPath, transport.resolvedPort)
-          } else if (transport.persistedFallbackFailed) {
-            clearWsFallbackPort(this.userDataPath)
-          }
+          recordWebSocketFallbackOutcome(this.userDataPath, this.wsPort, transport)
           activeTransports.push(transport)
           transportsMeta.push({ kind: 'websocket', endpoint })
         } catch (error) {

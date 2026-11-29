@@ -4,7 +4,6 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../../src/shared/worktree/create-types'
 import type { WorkspaceSshGate } from '../workspace-ssh-gate'
 import type { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
@@ -16,13 +15,17 @@ import {
 } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import type { NewWorktreeAgentOption } from '../runtime/new-worktree-agent-selection'
-import { newWorktreeFormStyles as styles } from './new-worktree-form-styles'
+import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
 import type { SetupRunPolicy } from './new-worktree-modal-types'
 import { NewWorktreeFormOptions } from './NewWorktreeFormOptions'
 import { NewWorktreeProjectTargetFields } from './NewWorktreeProjectTargetFields'
 import { NewWorkspaceSshConnectionField } from './NewWorkspaceSshConnectionField'
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 import { SmartWorkspaceSourceField } from '../../source-selection/presentation/SmartWorkspaceSourceField'
+import { useThemedStyles } from '../../../theme/themed-styles'
+import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
+import { branchChoiceNeedsNewerHost } from '../worktree-create-retry'
+import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 
 type Composer = ReturnType<typeof useMobileComposerSource>
 type Selection = { label: string; detail?: string }
@@ -69,7 +72,7 @@ export function NewWorktreeFormSheet(props: {
   onWaitForSetupChange: (wait: boolean) => void
   onCreate: () => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
   const gated = props.sshGate.requiresConnection
   // One name with the + that opens it; the project row says whether it makes a worktree.
@@ -173,7 +176,23 @@ export function NewWorktreeFormSheet(props: {
             onWaitForSetupChange={props.onWaitForSetupChange}
           />
 
-          {props.error ? <Text style={styles.error}>{props.error}</Text> : null}
+          {props.error && branchChoiceNeedsNewerHost(props.error, t) ? (
+            <ListGroup>
+              <HostUpdateNotice
+                variant="row"
+                feature={t(
+                  'components.newWorktreeFormSheet.branchChoiceNeedsNewerOrca',
+                  'Choosing a branch needs a newer version.'
+                )}
+                {...(props.runTarget &&
+                parseExecutionHostId(props.runTarget.hostId)?.kind === 'runtime'
+                  ? { serverName: props.runTarget.label }
+                  : {})}
+              />
+            </ListGroup>
+          ) : props.error ? (
+            <Text style={styles.error}>{props.error}</Text>
+          ) : null}
           <View style={styles.footer}>
             <SheetPrimaryButton
               label={

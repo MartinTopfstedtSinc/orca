@@ -162,7 +162,7 @@ export async function enrollWebRuntimeSubscription({
           params: { id: subscription.id }
         })
       }
-      const teardown = options?.buildUnsubscribe?.(params)
+      const teardown = options?.buildUnsubscribe?.(params, subscription.id)
       if (teardown) {
         sendEncrypted({
           id: nextId(),

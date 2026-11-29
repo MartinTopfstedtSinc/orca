@@ -9,6 +9,12 @@ import type { SourceControlAiActionDefaults } from '../../../../shared/source-co
 import type { HostNotificationSettings } from '../../../../shared/notifications/notification-settings-types'
 import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 
+/** Which Orca cloud services this host registered; headless hosts register none. */
+export type RuntimeSharingServicePresence = {
+  artifacts(): boolean
+  skills(): boolean
+}
+
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
   | 'defaultTuiAgent'
@@ -113,6 +119,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
   | 'nativeChatAutoName'
+  | 'antigravityChatNaming'
   | 'workspaceCleanupPolicy'
   | 'prAutoRefresh'
   | 'newTabMenuLayout'

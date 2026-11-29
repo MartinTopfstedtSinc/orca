@@ -60,3 +60,16 @@ export function writeWsFallbackPort(userDataPath: string, port: number): void {
     // Failed persistence must not prevent startup; phones may need re-pairing after restart.
   }
 }
+
+// After a bind: remember a pinned port that moved so the next start retries it, or clear a failed persistence (STA-1511).
+export function recordWebSocketFallbackOutcome(
+  userDataPath: string,
+  pinnedPort: number,
+  transport: { resolvedPort: number; persistedFallbackFailed: boolean }
+): void {
+  if (pinnedPort !== 0 && transport.resolvedPort !== pinnedPort) {
+    writeWsFallbackPort(userDataPath, transport.resolvedPort)
+  } else if (transport.persistedFallbackFailed) {
+    clearWsFallbackPort(userDataPath)
+  }
+}
