@@ -34,7 +34,11 @@ export function hostCancelsRequests(status: RuntimeRpcResponse<unknown>): boolea
   if (!status.ok) {
     return false
   }
-  const capabilities = (status.result as { capabilities?: unknown } | null)?.capabilities
+  const result = status.result
+  const capabilities =
+    typeof result === 'object' && result !== null && 'capabilities' in result
+      ? result.capabilities
+      : undefined
   return Array.isArray(capabilities) && capabilities.includes(RUNTIME_RPC_CANCEL_CAPABILITY)
 }
 
