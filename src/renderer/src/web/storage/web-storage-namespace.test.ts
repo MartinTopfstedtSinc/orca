@@ -69,7 +69,7 @@ describe('createNamespacedStorage', () => {
   })
 
   it('supports property access like a Storage', () => {
-    const one = createNamespacedStorage(real, 'host:one') as Storage & Record<string, unknown>
+    const one = createNamespacedStorage(real, 'host:one')
     one.flag = 'on'
     expect(real.getItem('host:one:flag')).toBe('on')
     expect(one.flag).toBe('on')
@@ -150,9 +150,7 @@ describe('installWebStorageNamespace', () => {
     const seen = vi.fn()
     window.addEventListener('storage', (event) => seen(event.key, event.newValue))
     const fire = (key: string): void => {
-      window.dispatchEvent(
-        new StorageEvent('storage', { key, newValue: 'v', storageArea: real })
-      )
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'v', storageArea: real }))
     }
     fire(`host:one:${SETTINGS}`)
     fire(`host:two:${SETTINGS}`)

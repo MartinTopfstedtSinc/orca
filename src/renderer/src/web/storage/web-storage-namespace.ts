@@ -32,7 +32,7 @@ export function createNamespacedStorage(real: Storage, namespace: string): Stora
     }
     return found
   }
-  const scoped = {
+  const scoped: Storage = {
     getItem: (name: string): string | null => real.getItem(prefix + name),
     setItem: (name: string, value: string): void => real.setItem(prefix + name, String(value)),
     removeItem: (name: string): void => real.removeItem(prefix + name),
@@ -44,10 +44,12 @@ export function createNamespacedStorage(real: Storage, namespace: string): Stora
   }
   // Why: some callers read and write keys as properties, as a Storage allows.
   return new Proxy(scoped, {
-    get: (target, name) =>
-      name in target || typeof name !== 'string'
-        ? Reflect.get(target, name)
-        : (target.getItem(name) ?? undefined),
+    get: (target, name) => {
+      if (typeof name !== 'string') {
+        return undefined // The scoped object defines no symbol properties.
+      }
+      return name in target ? target[name] : (target.getItem(name) ?? undefined)
+    },
     set: (target, name, value) => {
       if (typeof name === 'string') {
         target.setItem(name, String(value))
@@ -69,7 +71,7 @@ export function createNamespacedStorage(real: Storage, namespace: string): Stora
         ? undefined
         : { value, writable: true, enumerable: true, configurable: true }
     }
-  }) as unknown as Storage
+  })
 }
 
 /**
