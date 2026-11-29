@@ -49,6 +49,16 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] =
     ['hostedReview.'],
     async () => (await import('./source-control/reviews/hosted-review')).HOSTED_REVIEW_METHODS
   ),
+  prefixRpcMethodGroup(
+    ['azureDevOpsBoards.'],
+    async () =>
+      (await import('./source-control/azure-devops/azure-devops-boards'))
+        .AZURE_DEVOPS_BOARDS_METHODS
+  ),
+  prefixRpcMethodGroup(
+    ['cheWorkspace.'],
+    async () => (await import('../../../che/che-workspaces')).CHE_WORKSPACE_METHODS
+  ),
   prefixRpcMethodGroup(['linear.'], async () => {
     const [{ LINEAR_METHODS }, { LINEAR_AGENT_ACCESS_METHODS }] = await Promise.all([
       import('./integrations/linear/linear'),
