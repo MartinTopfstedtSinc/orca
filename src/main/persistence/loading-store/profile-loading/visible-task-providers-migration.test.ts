@@ -19,6 +19,7 @@ describe('visible task providers on load', () => {
     const { visible, saves } = load({
       visibleTaskProviders: ['github', 'linear'],
       visibleTaskProvidersDefaultedForJira: true,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture must assert the Azure flag is absent, which a required boolean field cannot express.
       visibleTaskProvidersDefaultedForAzureDevOps: undefined as never
     })
     expect(visible).toEqual(['github', 'linear', 'azure-devops'])

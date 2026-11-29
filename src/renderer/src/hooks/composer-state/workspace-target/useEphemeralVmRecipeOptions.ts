@@ -42,9 +42,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
     Boolean(args.repoId) &&
     args.repoIsGit &&
     !args.repoConnectionId &&
-    (args.repoExecutionHostId === LOCAL_EXECUTION_HOST_ID ||
-      (typeof window !== 'undefined' &&
-        (window as Window & { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ === true)) &&
+    (args.repoExecutionHostId === LOCAL_EXECUTION_HOST_ID || isPairedWebClientWindow()) &&
     !args.projectGroupTarget
 
   const load = useCallback(

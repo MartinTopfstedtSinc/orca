@@ -130,6 +130,7 @@ export async function provisionCheWorkspace(
     await cleanup(find(id))
     // Failures before the DevWorkspace exists (quota, admission, Route) fall back to this host.
     const fallback =
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the environment preparation failure carries the host fallback flag on the error.
       error instanceof Error && (error as Error & { fallback?: boolean }).fallback === true
     if (fallback) {
       forgetClusterCheck()

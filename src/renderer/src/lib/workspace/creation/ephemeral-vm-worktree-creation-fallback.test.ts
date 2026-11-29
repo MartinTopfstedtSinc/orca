@@ -18,7 +18,7 @@ vi.mock('@/runtime/ephemeral-vm/ephemeral-vm-workspace-target', () => ({
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 
 import { prepareRequestForCreate } from './ephemeral-vm-worktree-creation'
-
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture names only the fields prepareRequestForCreate reads for this fallback path.
 const request = {
   repoId: 'repo-1',
   name: 'feature',

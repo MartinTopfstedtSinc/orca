@@ -80,6 +80,7 @@ export function createWebCheWorkspacesApi(): EphemeralVmApi {
       if (!response.ok) {
         throw new Error(response.error.message)
       }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the cheWorkspace.cancelProvision handler replies exactly { cancelled }.
       return response.result as { cancelled: boolean }
     },
     onProvisionEvent: () => noopUnsubscribe,

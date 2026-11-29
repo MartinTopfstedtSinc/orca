@@ -56,12 +56,12 @@ export async function placeOnAgentWorkspace<T>(
     )
   }
   if (!params.repo) {
-    refuse('--on agent-workspace needs --repo naming the project on this Orca.')
+    return refuse('--on agent-workspace needs --repo naming the project on this Orca.')
   }
   if (params.terminal) {
     refuse('--terminal cannot combine with --on agent-workspace.')
   }
-  const repo = findRepo(runtime.listRepos(), params.repo as string)
+  const repo = findRepo(runtime.listRepos(), params.repo)
   if (!repo) {
     return refuse(`No one project on this Orca matches --repo ${params.repo}.`)
   }
@@ -91,6 +91,7 @@ export async function placeOnAgentWorkspace<T>(
     await removeWorkspace().catch(() => undefined)
     throw error
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: T is the caller's start receipt; worker-start receipts carry optional state and dispatchId, and both reads are guarded.
   const placed = receipt as { state?: string; dispatchId?: string } | null
   if (placed?.state === 'ready' && placed.dispatchId) {
     // The worker's workspace owns the environment: removing it in Orca removes the DevWorkspace.

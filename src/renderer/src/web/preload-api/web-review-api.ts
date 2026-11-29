@@ -6,6 +6,7 @@ import { mapRepoPathArg } from '@/runtime/source-control/forge/runtime-repo-sele
 import { repoHooksCheckWakeParams } from '../../../../shared/workspace-setup/hooks/repo-hooks-check-wake'
 
 export function createRuntimeNamespaceApi(prefix: string): never {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fallback proxy answers every namespace method at runtime; never keeps each call site assignable to its PreloadApi slot.
   return createFallbackProxy([prefix], (path, args) => {
     // Main-pushed events have no runtime RPC; a subscription call must still return an unsubscribe.
     if (path.at(-1)?.startsWith('on')) {

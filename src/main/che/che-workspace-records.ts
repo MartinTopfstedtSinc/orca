@@ -45,6 +45,7 @@ export const resource = (row: EphemeralVmRuntimeRecord) => {
   if (!allocation) {
     throw new InvalidArgumentError('This Che DevWorkspace runtime has no recorded resources.')
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recipeResult is parsed JSON from the runtime store; the che-devworkspace recipe records a DevWorkspace { namespace, name }.
   return allocation as Resource
 }
 export const update = (id: string, patch: Parameters<typeof updateEphemeralVmRuntimeStatus>[2]) =>

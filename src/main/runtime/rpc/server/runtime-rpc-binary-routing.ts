@@ -102,6 +102,7 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     if (request.method !== RUNTIME_RPC_CANCEL_METHOD) {
       return false
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rpc.cancel arrives with untyped params; only a string id is read to route the abort.
     const target = (request.params as { id?: unknown } | null | undefined)?.id
     const controller =
       ws && typeof target === 'string'

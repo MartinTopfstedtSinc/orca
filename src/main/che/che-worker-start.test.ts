@@ -15,13 +15,15 @@ vi.mock('./che-workspace-records', () => ({
 import { placeOnAgentWorkspace, remoteServer } from './che-worker-start'
 
 const repo = { id: 'repo-1', path: '/projects/app', displayName: 'app' }
-const runtime = (remoteWorktreeId = 'remote-wt') => ({
-  listRepos: () => [repo, { id: 'repo-2', path: '/projects/other', displayName: 'other' }],
-  getOrchestrationDb: () => ({
-    getFederatedDispatch: (id: string) =>
-      id === 'dispatch-1' ? { remote_worktree_id: remoteWorktreeId } : undefined
-  })
-})
+const runtime = (remoteWorktreeId = 'remote-wt') =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture returns only the runtime members placeOnAgentWorkspace reads; as never widens it to any parameter.
+  ({
+    listRepos: () => [repo, { id: 'repo-2', path: '/projects/other', displayName: 'other' }],
+    getOrchestrationDb: () => ({
+      getFederatedDispatch: (id: string) =>
+        id === 'dispatch-1' ? { remote_worktree_id: remoteWorktreeId } : undefined
+    })
+  }) as never
 const params = {
   from: 'term_1',
   spec: 'Fix it',
@@ -47,7 +49,7 @@ describe('worker-start --on agent-workspace', () => {
   it('passes every other start through untouched', async () => {
     const start = vi.fn(async (_params: unknown) => 'started')
     const other = { ...params, on: 'devbox' }
-    await expect(placeOnAgentWorkspace(runtime() as never, other, start)).resolves.toBe('started')
+    await expect(placeOnAgentWorkspace(runtime(), other, start)).resolves.toBe('started')
     expect(start).toHaveBeenCalledWith(other)
     expect(provision).not.toHaveBeenCalled()
     expect(remoteServer(other)).toBe('devbox')
@@ -56,7 +58,7 @@ describe('worker-start --on agent-workspace', () => {
 
   it('starts the worker on the new workspace and records it as its owner', async () => {
     const start = vi.fn(async (_params: unknown) => ({ state: 'ready', dispatchId: 'dispatch-1' }))
-    await placeOnAgentWorkspace(runtime() as never, params, start)
+    await placeOnAgentWorkspace(runtime(), params, start)
     expect(provision).toHaveBeenCalledWith(repo, { repoId: 'repo-1', workspaceName: 'fix-it' })
     expect(start).toHaveBeenCalledWith({
       ...params,
@@ -71,26 +73,22 @@ describe('worker-start --on agent-workspace', () => {
   it('finds the project by id, path or name', async () => {
     for (const selector of ['id:repo-1', 'path:/projects/app', 'name:app', '/projects/app']) {
       provision.mockClear()
-      await placeOnAgentWorkspace(
-        runtime() as never,
-        { ...params, repo: selector },
-        async () => null
-      )
+      await placeOnAgentWorkspace(runtime(), { ...params, repo: selector }, async () => null)
       expect(provision.mock.calls[0]?.[0]).toBe(repo)
     }
   })
 
   it('defaults to a new top-level workspace', async () => {
     const start = vi.fn(async (_params: unknown) => ({ state: 'ready', dispatchId: 'dispatch-1' }))
-    await placeOnAgentWorkspace(runtime() as never, { ...params, worktree: undefined }, start)
+    await placeOnAgentWorkspace(runtime(), { ...params, worktree: undefined }, start)
     expect(start.mock.calls[0][0]).toMatchObject({ worktree: 'new-top-level' })
   })
 
   it('removes the workspace when the start fails or throws', async () => {
-    await placeOnAgentWorkspace(runtime() as never, params, async () => ({ state: 'failed' }))
+    await placeOnAgentWorkspace(runtime(), params, async () => ({ state: 'failed' }))
     expect(cleanup).toHaveBeenCalledTimes(1)
     await expect(
-      placeOnAgentWorkspace(runtime() as never, params, async () => {
+      placeOnAgentWorkspace(runtime(), params, async () => {
         throw new Error('boom')
       })
     ).rejects.toThrow('boom')
@@ -98,7 +96,7 @@ describe('worker-start --on agent-workspace', () => {
   })
 
   it('keeps the workspace while the outcome is unknown', async () => {
-    await placeOnAgentWorkspace(runtime() as never, params, async () => ({
+    await placeOnAgentWorkspace(runtime(), params, async () => ({
       state: 'outcome_unknown',
       dispatchId: 'dispatch-1'
     }))
@@ -114,7 +112,7 @@ describe('worker-start --on agent-workspace', () => {
       { ...params, terminal: 'term_2', agent: undefined },
       { ...params, repo: 'missing' }
     ]) {
-      await expect(placeOnAgentWorkspace(runtime() as never, bad, start)).rejects.toMatchObject({
+      await expect(placeOnAgentWorkspace(runtime(), bad, start)).rejects.toMatchObject({
         code: 'invalid_argument'
       })
     }
@@ -125,7 +123,7 @@ describe('worker-start --on agent-workspace', () => {
   it('reports a workspace that could not be created', async () => {
     provision.mockResolvedValue({ ok: false, error: 'Quota exceeded.' })
     const start = vi.fn()
-    await expect(placeOnAgentWorkspace(runtime() as never, params, start)).rejects.toMatchObject({
+    await expect(placeOnAgentWorkspace(runtime(), params, start)).rejects.toMatchObject({
       code: 'host_unavailable',
       message: expect.stringContaining('Quota exceeded.')
     })

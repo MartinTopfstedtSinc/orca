@@ -14,6 +14,7 @@ import { enrollWebRuntimeSubscription } from './web-runtime-dedicated-subscripti
 import type { WebRuntimeTransportSubscription } from './web-runtime-subscription-contract'
 
 const status = (capabilities: string[]): RuntimeRpcResponse<unknown> =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture omits response fields the predicates under test never read.
   ({ id: 's', ok: true, result: { capabilities }, _meta: { runtimeId: 'r' } }) as never
 
 describe('needsOwnSocket', () => {
@@ -29,9 +30,10 @@ describe('hostCancelsRequests', () => {
   it('needs the capability in a successful status', () => {
     expect(hostCancelsRequests(status([RUNTIME_RPC_CANCEL_CAPABILITY]))).toBe(true)
     expect(hostCancelsRequests(status(['runtime.environments.v1']))).toBe(false)
-    expect(
-      hostCancelsRequests({ id: 's', ok: false, error: { code: 'x', message: 'x' } } as never)
-    ).toBe(false)
+    const failed =
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture omits response fields the predicate under test never reads.
+      { id: 's', ok: false, error: { code: 'x', message: 'x' } } as never
+    expect(hostCancelsRequests(failed)).toBe(false)
   })
 })
 
@@ -110,6 +112,7 @@ describe('enrollWebRuntimeSubscription on a shared socket', () => {
       nextId: () => `req_${++next}`,
       subscriptions,
       sendEncrypted: (message) => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the transport callback widens params; sent keeps only the asserted message fields.
         sent.push(message as (typeof sent)[number])
         return true
       },
