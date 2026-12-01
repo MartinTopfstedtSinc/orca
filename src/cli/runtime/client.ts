@@ -195,8 +195,7 @@ export class RuntimeClient {
   // Give server-side waits time to finish before the client transport times out.
   private resolveMethodTimeoutMs(method: string, params?: unknown): number {
     if (method === 'orchestration.workerStart') {
-      const requestedValue = requestTimeout.getTimeoutMsParam(params)
-      const requested = typeof requestedValue === 'number' ? requestedValue : Number(requestedValue)
+      const requested = Number(requestTimeout.getTimeoutMsParam(params))
       if (!isWorkerStartTimeoutWithinTimerLimit(requested)) {
         throw new RuntimeClientError(
           'invalid_argument',

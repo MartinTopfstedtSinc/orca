@@ -32,14 +32,13 @@ function makeTab(
 }
 
 function makeStatus(paneKey: string, agentType: AgentStatusEntry['agentType']): AgentStatusEntry {
-  const now = Date.now()
   return {
     paneKey,
     agentType,
     state: 'working',
     prompt: '',
-    updatedAt: now,
-    stateStartedAt: now,
+    updatedAt: 0,
+    stateStartedAt: 0,
     stateHistory: []
   }
 }
