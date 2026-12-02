@@ -28,7 +28,13 @@ function page(ids: number[]): AzureDevOpsAssignedWorkItemsPage {
 function render(view: AzureDevOpsTaskView = 'workItems') {
   return renderHook(
     (props: { view: AzureDevOpsTaskView }) =>
-      useAzureDevOpsWorkItemsLoader({ active: true, repo, view: props.view }),
+      useAzureDevOpsWorkItemsLoader({
+        active: true,
+        repo,
+        view: props.view,
+        scope: 'assignedToMe',
+        team: null
+      }),
     { initialProps: { view } }
   )
 }

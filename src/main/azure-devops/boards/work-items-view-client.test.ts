@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   buildAzureDevOpsAssignedWorkItemsWiql,
-  loadAzureDevOpsAssignedWorkItems
-} from './assigned-work-items-client'
+  buildAzureDevOpsTeamWorkItemsWiql,
+  loadAzureDevOpsAssignedWorkItems,
+  loadAzureDevOpsTeamWorkItems
+} from './work-items-view-client'
 import { CLOUD_REPO, installAzureDevOpsFetchFixture, rawWorkItem } from './test-fixtures'
 
 const OLD_ENV = process.env
@@ -10,6 +12,7 @@ const OLD_FETCH = globalThis.fetch
 const TYPES = '/acme/Project/_apis/wit/workitemtypes'
 const WIQL = '/acme/Project/_apis/wit/wiql'
 const ITEMS = '/acme/Project/_apis/wit/workitems'
+const TEAM_AREAS = '/acme/Project/Mobile/_apis/work/teamsettings/teamfieldvalues'
 
 const TYPES_RESPONSE = {
   value: [
@@ -64,6 +67,78 @@ describe('assigned work items WIQL', () => {
         "[System.AssignedTo] = @Me AND [System.State] NOT IN ('Removed', 'Cut''n') " +
         'ORDER BY [System.ChangedDate] DESC'
     )
+  })
+})
+
+describe('team work items WIQL', () => {
+  it('scopes by the team areas for every assignee and excludes closed states', () => {
+    const areas = {
+      field: null,
+      defaultValue: 'Project\\Mobile',
+      values: [
+        { value: 'Project\\Mobile', includeChildren: true },
+        { value: "Project\\O'Brien", includeChildren: false }
+      ]
+    }
+    expect(buildAzureDevOpsTeamWorkItemsWiql('Project', areas, ['Closed', 'Removed'])).toBe(
+      "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = 'Project' AND " +
+        "([System.AreaPath] UNDER 'Project\\Mobile' OR [System.AreaPath] = 'Project\\O''Brien') " +
+        "AND [System.State] NOT IN ('Closed', 'Removed') ORDER BY [System.ChangedDate] DESC"
+    )
+  })
+
+  it('uses the team field of a team scoped by a custom field', () => {
+    const areas = {
+      field: 'Custom.Team',
+      defaultValue: 'Mobile',
+      values: [{ value: 'Mobile', includeChildren: false }]
+    }
+    expect(buildAzureDevOpsTeamWorkItemsWiql('Project', areas)).toBe(
+      "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = 'Project' AND " +
+        "([Custom.Team] = 'Mobile') ORDER BY [System.ChangedDate] DESC"
+    )
+  })
+})
+
+describe('loadAzureDevOpsTeamWorkItems', () => {
+  it('excludes Completed and Removed states, keeping a name another type uses for live work', async () => {
+    installAzureDevOpsFetchFixture({
+      [TYPES]: {
+        value: [
+          {
+            name: 'Task',
+            states: [
+              { name: 'Active', category: 'InProgress' },
+              { name: 'Closed', category: 'Completed' },
+              { name: 'Done', category: 'Completed' }
+            ]
+          },
+          { name: 'Bug', states: [{ name: 'Done', category: 'InProgress' }] }
+        ]
+      },
+      [TEAM_AREAS]: { values: [{ value: 'Project\\Mobile', includeChildren: true }] },
+      [WIQL]: { workItems: [{ id: 5 }] },
+      [ITEMS]: itemsRoute()
+    })
+    const page = await loadAzureDevOpsTeamWorkItems(CLOUD_REPO, 'Mobile')
+    expect(page.items.map((i) => i.id)).toEqual([5])
+    const body = vi
+      .mocked(globalThis.fetch)
+      .mock.calls.find(([input]) => new URL(String(input)).pathname === WIQL)?.[1]?.body
+    expect(String(body)).toContain("NOT IN ('Closed')")
+    expect(String(body)).not.toContain('@Me')
+  })
+
+  it('returns an empty list without a query for a team with no area scope', async () => {
+    const fixture = installAzureDevOpsFetchFixture({
+      [TYPES]: TYPES_RESPONSE,
+      [TEAM_AREAS]: { values: [] }
+    })
+    await expect(loadAzureDevOpsTeamWorkItems(CLOUD_REPO, 'Mobile')).resolves.toEqual({
+      items: [],
+      unhydratedItemCount: 0
+    })
+    expect(fixture.calls.some((u) => u.pathname === WIQL)).toBe(false)
   })
 })
 

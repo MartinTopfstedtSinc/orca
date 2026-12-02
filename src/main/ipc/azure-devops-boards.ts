@@ -54,6 +54,9 @@ export function registerAzureDevOpsBoardsHandlers(store: Store): void {
     'azureDevOpsBoards:loadAssignedWorkItems',
     (_event, args: Args<'loadAssignedWorkItems'>) => service.loadAssignedWorkItems(args)
   )
+  ipcMain.handle('azureDevOpsBoards:loadTeamWorkItems', (_event, args: Args<'loadTeamWorkItems'>) =>
+    service.loadTeamWorkItems(args)
+  )
   ipcMain.handle('azureDevOpsBoards:getWorkItem', (_event, args: Args<'getWorkItem'>) =>
     service.getWorkItem(args)
   )

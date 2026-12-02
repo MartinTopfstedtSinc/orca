@@ -38,6 +38,16 @@ export function removedStateNames(
   return removedStateNamesForTypes(level.workItemTypes, workItemTypes)
 }
 
+/** The team's own area scope, as the board and the team's Work items list both use it. */
+export function buildTeamAreaWiqlClause(areas: AzureDevOpsTeamAreaPaths): string {
+  // A team migrated from TFS scopes its board by a custom field, not the area path.
+  const teamField = areas.field ?? AREA_PATH_FIELD
+  const areaClauses = areas.values.map(
+    (a) => `[${teamField}] ${a.includeChildren ? 'UNDER' : '='} ${quote(a.value)}`
+  )
+  return `(${areaClauses.join(' OR ')})`
+}
+
 export function buildAzureDevOpsBoardWiql(
   project: string,
   level: AzureDevOpsBacklogLevel,
@@ -45,11 +55,6 @@ export function buildAzureDevOpsBoardWiql(
   removedStates: readonly string[] = []
 ): string {
   const types = level.workItemTypes.map(quote).join(', ')
-  // A team migrated from TFS scopes its board by a custom field, not the area path.
-  const teamField = areas.field ?? AREA_PATH_FIELD
-  const areaClauses = areas.values.map(
-    (a) => `[${teamField}] ${a.includeChildren ? 'UNDER' : '='} ${quote(a.value)}`
-  )
   // Why: the layout drops Removed cards after hydration, so leaving them in the query spends
   // WIQL's result budget and a batch fetch on rows the board will never show.
   const removedClause =
@@ -58,7 +63,7 @@ export function buildAzureDevOpsBoardWiql(
       : `AND [System.State] NOT IN (${removedStates.map(quote).join(', ')}) `
   return (
     `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = ${quote(project)} AND ` +
-    `[System.WorkItemType] IN (${types}) AND (${areaClauses.join(' OR ')}) ${removedClause}` +
+    `[System.WorkItemType] IN (${types}) AND ${buildTeamAreaWiqlClause(areas)} ${removedClause}` +
     `ORDER BY [${STACK_RANK_FIELD}]`
   )
 }

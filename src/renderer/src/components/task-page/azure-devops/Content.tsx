@@ -59,7 +59,7 @@ function hostStatusNotice(
   return null
 }
 
-/** The Work items area: its own failure notices, then the flat assigned-to-me list. */
+/** The Work items area: its own failure notices, then the flat list for the picked scope. */
 export function AzureDevOpsWorkItemsArea(
   props: AzureDevOpsContentProps['workItems']
 ): React.JSX.Element {
@@ -79,21 +79,48 @@ export function AzureDevOpsWorkItemsArea(
       </Notice>
     )
   }
+  if (props.scope === 'all' && props.teamName === null) {
+    return (
+      <Notice>
+        {t(
+          'auto.components.TaskPage.azureDevOps.workItems.pickTeam',
+          'Pick a team to list its work items.'
+        )}
+      </Notice>
+    )
+  }
   if (props.loading && props.table.rows.length === 0) {
     return <Spinner />
   }
   if (props.totalItemCount === 0) {
     return (
       <Notice>
-        {t(
-          'auto.components.TaskPage.azureDevOps.workItems.empty',
-          'No work items in this project are assigned to you.'
-        )}
+        {props.scope === 'all'
+          ? t(
+              'auto.components.TaskPage.azureDevOps.workItems.emptyTeam',
+              'No open work items in {{value0}}’s area paths are visible to this connection.',
+              { value0: props.teamName }
+            )
+          : t(
+              'auto.components.TaskPage.azureDevOps.workItems.empty',
+              'No work items in this project are assigned to you.'
+            )}
       </Notice>
     )
   }
   return (
     <>
+      {props.scope === 'all' ? (
+        // Why: the query returns only what this connection's identity may read, which a proxy or
+        // a restricted account can narrow well below the team's real backlog.
+        <div className="px-3 pb-1 text-xs text-muted-foreground">
+          {t(
+            'auto.components.TaskPage.azureDevOps.workItems.teamScopeCaption',
+            'Open work items in {{value0}}’s area paths that this connection can read. Items your access hides are not listed.',
+            { value0: props.teamName }
+          )}
+        </div>
+      ) : null}
       <AzureDevOpsBacklogNotices
         unhydratedItemCount={props.unhydratedItemCount}
         truncatedAtQueryLimit={props.truncatedAtQueryLimit}

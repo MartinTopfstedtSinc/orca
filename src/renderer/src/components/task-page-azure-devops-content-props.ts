@@ -11,7 +11,10 @@ import type {
 import type { AzureDevOpsFilterOptions } from '@/components/task-page/azure-devops/Filters'
 import type { AzureDevOpsBoardProps } from '@/components/task-page/azure-devops/Board'
 import { buildAzureDevOpsBoardLayout } from './task-page-azure-devops-board-layout'
-import type { AzureDevOpsTaskView } from './task-page-azure-devops-team-selection-persistence'
+import type {
+  AzureDevOpsTaskView,
+  AzureDevOpsWorkItemsScope
+} from './task-page-azure-devops-team-selection-persistence'
 import {
   matchesBacklogFilters,
   type BacklogFilters
@@ -61,7 +64,9 @@ function buildBoardProps(args: {
 
 // Why: pulled out of the hook so the hook body stays under the file line budget.
 export function buildAzureDevOpsContentProps(args: {
-  /** Items assigned to the signed-in user project-wide, most recently changed first. */
+  workItemsScope: AzureDevOpsWorkItemsScope
+  selectWorkItemsScope: (scope: AzureDevOpsWorkItemsScope) => void
+  /** The Work items list for `workItemsScope`, most recently changed first. */
   workItems: AzureDevOpsWorkItem[]
   workItemsUnhydratedItemCount: number
   workItemsTruncatedAtQueryLimit: number | null
@@ -143,6 +148,8 @@ export function buildAzureDevOpsContentProps(args: {
       },
       view: args.view,
       onSelectView: args.selectView,
+      workItemsScope: args.workItemsScope,
+      onSelectWorkItemsScope: args.selectWorkItemsScope,
       boardAvailable: args.boardAvailable,
       showParents: args.showParents,
       onToggleShowParents: args.setShowParents,
@@ -161,6 +168,8 @@ export function buildAzureDevOpsContentProps(args: {
     },
     backlogUnhydratedItemCount: args.backlogUnhydratedItemCount,
     workItems: {
+      scope: args.workItemsScope,
+      teamName: args.teamName,
       // The view filters locally, like the backlog and the board.
       table: {
         rows: buildAzureDevOpsWorkItemRows(
