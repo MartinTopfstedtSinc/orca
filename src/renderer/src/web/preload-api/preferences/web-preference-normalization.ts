@@ -37,6 +37,14 @@ export function migrateStoredWebSettings(
   stored: Partial<GlobalSettings> & RetiredWebSettings
 ): Partial<GlobalSettings> {
   const current = stripRetiredWebChatSettings(stored)
+  const azureDevOpsSource = showAzureDevOpsTaskSourceOnce(stored)
+  // Why: both one-shot guards append to visibleTaskProviders; Backlog.md must see the
+  // Azure result or its later spread would drop the just-added azure-devops entry.
+  const backlogMdSource = showBacklogMdTaskSourceOnce(
+    azureDevOpsSource.visibleTaskProviders === undefined
+      ? stored
+      : { ...stored, visibleTaskProviders: azureDevOpsSource.visibleTaskProviders }
+  )
   return {
     ...current,
     ...carryChatUiChoices(stored),
@@ -47,7 +55,8 @@ export function migrateStoredWebSettings(
     terminalCustomThemes: normalizeTerminalCustomThemes(stored.terminalCustomThemes),
     ...splitLegacyTerminalColorOverrides(stored),
     ...migratePortugueseUiLanguageOnLoad(stored),
-    ...showAzureDevOpsTaskSourceOnce(stored),
+    ...azureDevOpsSource,
+    ...backlogMdSource,
     ...(hasLegacyMatchTerminalSidebar(stored) ? syncLegacyMatchTerminalSidebar(stored, true) : {})
   }
 }
@@ -69,6 +78,27 @@ function showAzureDevOpsTaskSourceOnce(
     visibleTaskProvidersDefaultedForAzureDevOps: true,
     ...(Array.isArray(saved) && !saved.includes('azure-devops')
       ? { visibleTaskProviders: [...saved, 'azure-devops'] }
+      : {})
+  }
+}
+
+/**
+ * A browser that saved its task sources before Backlog.md existed keeps them in its own
+ * storage, so the host profile migration never reaches it. Show the source once; a later
+ * choice in Settings stamps the guard and stays.
+ */
+function showBacklogMdTaskSourceOnce(
+  stored: Partial<GlobalSettings>
+): Pick<GlobalSettings, 'visibleTaskProvidersDefaultedForBacklogMd'> &
+  Partial<Pick<GlobalSettings, 'visibleTaskProviders'>> {
+  if (stored.visibleTaskProvidersDefaultedForBacklogMd === true) {
+    return { visibleTaskProvidersDefaultedForBacklogMd: true }
+  }
+  const saved = stored.visibleTaskProviders
+  return {
+    visibleTaskProvidersDefaultedForBacklogMd: true,
+    ...(Array.isArray(saved) && !saved.includes('backlog-md')
+      ? { visibleTaskProviders: [...saved, 'backlog-md'] }
       : {})
   }
 }

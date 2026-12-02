@@ -201,6 +201,7 @@ export function updateSettings(
     if ('visibleTaskProviders' in updates) {
       sanitizedUpdates.visibleTaskProvidersDefaultedForJira = true
       sanitizedUpdates.visibleTaskProvidersDefaultedForAzureDevOps = true
+      sanitizedUpdates.visibleTaskProvidersDefaultedForBacklogMd = true
     }
   }
   stampDefaultOnMigrationGuards(updates, sanitizedUpdates)
