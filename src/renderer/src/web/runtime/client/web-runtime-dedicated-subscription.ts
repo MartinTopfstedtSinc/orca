@@ -3,10 +3,6 @@ import {
   waitForPromiseWithSignal
 } from '../../../../../shared/concurrency/abort-signal-reason'
 
-import {
-  type RuntimeEnvironmentSetupFailure,
-  runtimeEnvironmentSetupFailure
-} from '../../../../../shared/remote-runtime/host-catalog/runtime-environment-subscription-setup'
 import type { WebRuntimeClient } from './web-runtime-client'
 import { RUNTIME_RPC_CANCEL_METHOD } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-cancel'
 import type {
@@ -16,18 +12,12 @@ import type {
   WebRuntimeSubscribeOptions
 } from './web-runtime-subscription-contract'
 
-export type WebRuntimeCrewSetupOutcome<T> =
-  | Readonly<{ ok: true; value: T }>
-  | Readonly<{ ok: false; failure: RuntimeEnvironmentSetupFailure }>
-
 export async function subscribeDedicatedWebRuntime({
   createClient,
   children,
   subscribe,
-  getSetupFailure,
   callbacks,
-  options,
-  observeFailure
+  options
 }: {
   createClient: () => WebRuntimeClient
   children: Set<WebRuntimeClient>
@@ -35,10 +25,8 @@ export async function subscribeDedicatedWebRuntime({
     client: WebRuntimeClient,
     callbacks: WebRuntimeSubscriptionCallbacks
   ) => Promise<WebRuntimeTransportSubscriptionHandle>
-  getSetupFailure: (client: WebRuntimeClient) => RuntimeEnvironmentSetupFailure | undefined
   callbacks: WebRuntimeSubscriptionCallbacks
   options?: WebRuntimeSubscribeOptions
-  observeFailure?: (failure: RuntimeEnvironmentSetupFailure) => void
 }): Promise<WebRuntimeTransportSubscriptionHandle> {
   const client = createClient()
   children.add(client)
@@ -53,9 +41,6 @@ export async function subscribeDedicatedWebRuntime({
       ...callbacks,
       onResponse: (response) => {
         callbacks.onResponse(response)
-        if (observeFailure && !response.ok) {
-          closeChild()
-        }
       },
       onError: (error) => {
         callbacks.onError?.(error)
@@ -81,28 +66,9 @@ export async function subscribeDedicatedWebRuntime({
       sendBinary: (bytes) => handle.sendBinary(bytes)
     }
   } catch (error) {
-    observeFailure?.(
-      getSetupFailure(client) ?? runtimeEnvironmentSetupFailure(error, 'subscription')
-    )
     options?.signal?.removeEventListener('abort', onAbort)
     closeChild()
     throw error
-  }
-}
-
-export async function observeCrewSubscriptionSetup(
-  subscribe: (
-    observe: (failure: RuntimeEnvironmentSetupFailure) => void
-  ) => Promise<WebRuntimeTransportSubscriptionHandle>
-): Promise<WebRuntimeCrewSetupOutcome<WebRuntimeTransportSubscriptionHandle>> {
-  let failure: RuntimeEnvironmentSetupFailure | undefined
-  try {
-    const value = await subscribe((observed) => {
-      failure = observed
-    })
-    return { ok: true, value }
-  } catch (error) {
-    return { ok: false, failure: failure ?? runtimeEnvironmentSetupFailure(error, 'subscription') }
   }
 }
 
