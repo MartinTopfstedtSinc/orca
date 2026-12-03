@@ -1,22 +1,14 @@
 import {
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
-  BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
-  BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY,
-  BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY,
-  BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY,
-  BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY,
-  BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY,
   BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY,
-  BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY,
-  BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
-  BROWSER_GRAB_RUNTIME_CAPABILITY,
-  BROWSER_DROP_FILES_RUNTIME_CAPABILITY,
+  BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY,
   BROWSER_HEADLESS_RUNTIME_CAPABILITY,
   BROWSER_IDENTITY_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
 } from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import { PAGE_HOSTING_RUNTIME_CAPABILITIES } from './runtime-status-page-hosting-capabilities'
 import {
   hasOrcaServerSignInInstalled,
   orcaAccountRuntimeCapabilities
@@ -30,6 +22,7 @@ import {
   runtimeBrowserCommandsFactorySupportsEngineCapability,
   runtimeBrowserEngineIdentity,
   runtimeBrowserCommandsFactorySupportsClientHosting,
+  runtimeBrowserCommandsFactoryLimitsClientPagesToDefaultProfile,
   runtimeBrowserUnavailableCause
 } from '../browser/installation/runtime-browser-commands-factory'
 import { isBrowserIdentityModeStoreInitialized } from '../../browser/identity/mode/browser-identity-mode-store'
@@ -81,7 +74,10 @@ import { WORKTREE_CREATE_MIN_RETENTION_MS } from '../workspaces/creation/worktre
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from './platform-probe/runtime-machine-name'
 import { getManagedServerActions } from './management/managed-server-actions-registry'
 import { isRemoteServerUpdaterConfigured } from './management/remote-server-updater'
-import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import {
+  REMOTE_SERVER_UPDATE_CAPABILITY,
+  REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
+} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { getRecipeVmWaker } from '../workspaces/sleep/recipe-vm-waker-registry'
 import { chePortRuntimeCapabilities } from '../../che/ports/che-port-exposure-registry'
 import { HOST_RECIPE_VM_WAKE_CAPABILITY } from '../../../shared/remote-runtime/recipe-vm-wake'
@@ -110,6 +106,8 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const hasHeadlessCommands = runtimeBrowserCommandsFactoryIsHeadless()
     const canBrowse = hasRenderer || hasOffscreen
     const canHostClientPages = runtimeBrowserCommandsFactorySupportsClientHosting()
+    const clientPagesTakeAnyProfile =
+      !runtimeBrowserCommandsFactoryLimitsClientPagesToDefaultProfile()
     const supportsGoogleCookieClear = runtimeBrowserCommandsFactorySupportsEngineCapability(
       BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY
     )
@@ -161,7 +159,8 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       (hasRecipeVmWaker ? 1 << 20 : 0) |
       (desktopBrowserBridge ? 1 << 21 : 0) |
       (olderUnreadHost ? 1 << 22 : 0) |
-      (mobileWebBundle ? 1 << 23 : 0)
+      (mobileWebBundle ? 1 << 23 : 0) |
+      (clientPagesTakeAnyProfile ? 1 << 24 : 0)
 
     let capabilities = this.cachedCapabilities
     if (capabilities === null || capabilitiesMask !== this.cachedCapabilitiesMask) {
@@ -172,6 +171,9 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (capability !== BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY || supportsProfileCookieClear) &&
           (capability !== 'browser.screencast.v1' || canBrowse) &&
           (capability !== BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY || canHostClientPages) &&
+          // A host whose client pages all take Default cannot apply a Profile switch; hide the submenu.
+          (capability !== BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY ||
+            clientPagesTakeAnyProfile) &&
           (capability !== BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY ||
             canBrowse ||
             hasHeadlessCommands ||
@@ -183,6 +185,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
             capability !== SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY) &&
           (capability !== TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY || durablePromptDelivery) &&
           (capability !== REMOTE_SERVER_UPDATE_CAPABILITY || remoteUpdater) &&
+          (capability !== REMOTE_SERVER_UPDATE_PINNED_CAPABILITY || remoteUpdater) &&
           // Only hosts running their own usage poller can consume saved keys.
           (capability !== USAGE_CREDENTIALS_RUNTIME_CAPABILITY || hasUsageRateLimits) &&
           (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
@@ -201,49 +204,26 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       }
       // Advertise only installed blob kinds; senders refuse unsupported kinds instead of silently losing staged data.
       capabilities.push(...advertisedOrcadMigrationDestinationCapabilities())
-      // Certificate proceed belongs to whichever process hosts the page, renderer or offscreen.
       if (canBrowse) {
-        capabilities.push(
-          BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
-          BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY,
-          BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY,
-          BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY,
-          BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY,
-          BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
-          BROWSER_GRAB_RUNTIME_CAPABILITY,
-          BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY,
-          BROWSER_DROP_FILES_RUNTIME_CAPABILITY,
-          BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY
-        )
+        capabilities.push(...PAGE_HOSTING_RUNTIME_CAPABILITIES)
       }
       // Only an offscreen page swap keeps its viewers' streams; a window's webview remount does not yet.
       if (hasOffscreen) {
         capabilities.push(BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY)
       }
-      if (hasOrcaAccount) {
-        capabilities.push(...orcaAccountRuntimeCapabilities())
-      }
-      if (hasGoogleConnect) {
-        capabilities.push(...googleRuntimeCapabilities())
-      }
-      if (hasManagedServer) {
-        capabilities.push(
-          MANAGED_SERVER_RUNTIME_CAPABILITY,
-          MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY
-        )
-      }
-      capabilities.push(...chePortRuntimeCapabilities())
-      if (hasRecipeVmWaker) {
-        capabilities.push(HOST_RECIPE_VM_WAKE_CAPABILITY)
-      }
-      if (desktopBrowserBridge) {
-        capabilities.push(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)
-      }
-      capabilities.push(...darkSwitchRuntimeCapabilities())
-      // Dev/serve installs may lack or have a partial out/mobile-web; advertise only when manifest.json validates.
-      if (mobileWebBundle) {
-        capabilities.push(MOBILE_WEB_BUNDLE_CAPABILITY)
-      }
+      capabilities.push(
+        ...(hasOrcaAccount ? orcaAccountRuntimeCapabilities() : []),
+        ...(hasGoogleConnect ? googleRuntimeCapabilities() : []),
+        ...(hasManagedServer
+          ? [MANAGED_SERVER_RUNTIME_CAPABILITY, MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY]
+          : []),
+        ...chePortRuntimeCapabilities(),
+        ...(hasRecipeVmWaker ? [HOST_RECIPE_VM_WAKE_CAPABILITY] : []),
+        ...(desktopBrowserBridge ? [DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY] : []),
+        ...darkSwitchRuntimeCapabilities(),
+        // Dev/serve installs may lack or have a partial out/mobile-web; advertise only when manifest.json validates.
+        ...(mobileWebBundle ? [MOBILE_WEB_BUNDLE_CAPABILITY] : [])
+      )
       Object.freeze(capabilities)
       this.cachedCapabilitiesMask = capabilitiesMask
       this.cachedCapabilities = capabilities

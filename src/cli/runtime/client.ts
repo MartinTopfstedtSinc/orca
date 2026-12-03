@@ -39,20 +39,12 @@ import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../shared/orchestr
 import { buildRuntimeRequestEnvelope } from './connection/runtime-request-envelope'
 import { RemoteRuntimeCompatGate } from './connection/remote-runtime-compat-gate'
 import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
-import * as requestTimeout from './connection/runtime-request-timeout'
-import {
-  isWorkerStartTimeoutWithinTimerLimit,
-  resolveWorkerStartClientTimeoutMs,
-  resolveWorkerStartReadinessTimeoutMs
-} from '../../shared/orchestration/orchestration-timing-budgets'
-import { MAX_TIMER_DELAY_MS } from '../../shared/concurrency/timer-delay'
-import { agentWorkspaceStartBudgetMs } from '../../shared/che/agent-workspace-target'
+import { resolveMethodTimeoutMs } from './connection/runtime-method-timeout'
 import {
   buildOrchestrationRecoveryCommand,
   resolveOrchestrationCliExecutable
 } from '../orchestration/recovery/orchestration-recovery-command'
 
-const LONG_POLL_CLIENT_GRACE_MS = 10_000
 // The host records the launched agent in the caller's chat; older hosts ignore the evidence.
 
 const loadWebSocketTransport = async () => await import('./connection/websocket-transport.js')
@@ -99,7 +91,8 @@ export class RuntimeClient {
     params?: unknown,
     options?: RuntimeCallOptions
   ): Promise<RuntimeRpcSuccess<TResult>> {
-    const effectiveTimeoutMs = options?.timeoutMs ?? this.resolveMethodTimeoutMs(method, params)
+    const effectiveTimeoutMs =
+      options?.timeoutMs ?? resolveMethodTimeoutMs(method, this.requestTimeoutMs, params)
     const orchestrationMutation = isOrchestrationMutation(method, params)
     const terminalPromptMutation = isTerminalPromptMutation(method, params)
     const legacyTerminalPrompt = options?.legacyTerminalPrompt === true && terminalPromptMutation
@@ -158,6 +151,7 @@ export class RuntimeClient {
           method,
           params,
           timeoutMs: effectiveTimeoutMs,
+          signal: options?.signal,
           envelope,
           requestSelection: options?.requestSelection
         })
@@ -190,41 +184,6 @@ export class RuntimeClient {
       throw recover(new RuntimeRpcFailureError(response), metadata.runtimeId ?? null)
     }
     return response
-  }
-
-  // Give server-side waits time to finish before the client transport times out.
-  private resolveMethodTimeoutMs(method: string, params?: unknown): number {
-    if (method === 'orchestration.workerStart') {
-      const requested = Number(requestTimeout.getTimeoutMsParam(params))
-      if (!isWorkerStartTimeoutWithinTimerLimit(requested)) {
-        throw new RuntimeClientError(
-          'invalid_argument',
-          `--timeout-ms is too large for worker-start transport grace; the derived timeout must be <= ${MAX_TIMER_DELAY_MS}ms.`
-        )
-      }
-      // A start that first creates its agent workspace waits for that too.
-      const readiness =
-        resolveWorkerStartReadinessTimeoutMs(requested) + agentWorkspaceStartBudgetMs(params)
-      return Math.max(resolveWorkerStartClientTimeoutMs(readiness), this.requestTimeoutMs)
-    }
-    // A send to a finished worker starts its follow-up, which waits as worker-start does.
-    if (method === 'orchestration.send') {
-      return Math.max(resolveWorkerStartClientTimeoutMs(), this.requestTimeoutMs)
-    }
-    if (
-      (method === 'orchestration.check' && requestTimeout.isWaitingCheck(params)) ||
-      method === 'terminal.wait'
-    ) {
-      const inner = Number(requestTimeout.getTimeoutMsParam(params))
-      if (Number.isFinite(inner) && inner > 0) {
-        return Math.max(inner + LONG_POLL_CLIENT_GRACE_MS, this.requestTimeoutMs)
-      }
-    }
-    return Math.max(
-      requestTimeout.artifactMethodTimeoutMs(method),
-      requestTimeout.workspaceMutationTimeoutMs(method, params),
-      this.requestTimeoutMs
-    )
   }
 
   async getCliStatus(): Promise<RuntimeRpcSuccess<CliStatusResult>> {
