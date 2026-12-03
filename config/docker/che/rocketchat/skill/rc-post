@@ -1,0 +1,6 @@
+#!/bin/bash
+# Runs rc-post.cjs with the Node bundled with orcad, or the node on PATH.
+ORCA_SERVER="${ORCA_SERVER_DIR:-/orca/server}"
+NODE="$ORCA_SERVER/runtimes/node-$(cat "$ORCA_SERVER/orcad/.runtime-node" 2>/dev/null)/bin/node"
+[ -x "$NODE" ] || NODE=$(command -v node) || { echo "rc-post: no Node runtime found" >&2; exit 1; }
+exec "$NODE" "$(dirname "$(readlink -f "$0")")/rc-post.cjs" "$@"

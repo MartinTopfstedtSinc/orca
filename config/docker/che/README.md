@@ -45,9 +45,17 @@ podman build --build-arg ORCA_DEVCONTAINER_IMAGE=repoint.sinc.de/mt/orca-devcont
 | `/usr/local/bin/shared-runtime.sh`    | `runtime.sh`                   | Copied to `/orca/runtime.sh`                       |
 | `/usr/local/bin/shared-bashrc.sh`     | `bashrc.sh`                    | Copied to `/orca/bashrc.sh`                        |
 | `/entrypoint-init-container.sh`       | `entrypoint-init-container.sh` | Injector: replaces `/orca/{server,web,bin,skills}` |
+| `/usr/local/bin/orca-rc-relay.cjs`    | `rocketchat/rc-relay.cjs`      | Rocket.Chat relay, copied to `/orca/rc-relay.cjs`  |
+| `/opt/orca/skills/rocketchat`         | `rocketchat/skill`             | The `rocketchat` skill with `rc-post`              |
 
 The launcher paths point at `/orca`, where the volume is mounted in the editor, not at
 `/opt/orca`. The devcontainer image's own `/usr/local/bin/orca` link is not copied.
+
+## Rocket.Chat relay
+
+When `/projects/.che-orca/rocketchat/relay.json` exists, the entrypoint also runs `rc-relay`, which
+lets Orca bots answer in Rocket.Chat threads. Setup, the Che endpoint and the Rocket.Chat
+integration scripts: [`rocketchat/README.md`](rocketchat/README.md). The image build runs its tests.
 
 ## Constraints
 
