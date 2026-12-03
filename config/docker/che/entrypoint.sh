@@ -146,6 +146,27 @@ register_when_ready() {
   cat >/dev/null
 }
 
+# Rocket.Chat relay (rocketchat/README.md): runs only when its config file exists. Exit 78 is a
+# configuration error, which a restart would only repeat.
+RC_RELAY_CONFIG="${RC_RELAY_CONFIG:-$PERSIST/rocketchat/relay.json}"
+supervise_rc_relay() {
+  local status
+  while true; do
+    "$ORCA_NODE" /orca/rc-relay.cjs "$RC_RELAY_CONFIG"
+    status=$?
+    if [ "$status" -eq 78 ]; then
+      echo "rc-relay configuration error; fix $RC_RELAY_CONFIG and restart the workspace."
+      return
+    fi
+    echo "rc-relay exited ($status), restarting in 2s..."
+    sleep 2
+  done
+}
+if [ -f "$RC_RELAY_CONFIG" ] && [ -f /orca/rc-relay.cjs ]; then
+  export RC_RELAY_CONFIG
+  supervise_rc_relay &
+fi
+
 # Capture the readiness JSON for deploy.sh. It includes the pairing URL, so keep it private.
 while true; do
   "$ORCA_NODE" /orca/server/orcad/orcad.js "${ARGS[@]}" \

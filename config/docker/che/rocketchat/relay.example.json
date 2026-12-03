@@ -1,0 +1,9 @@
+{
+  "port": 6790,
+  "path": "/rocketchat",
+  "tokenFile": "outgoing-token",
+  "botUsername": "orca-bot",
+  "bots": { "arch": "Architrect", "Architrect": "Architrect" },
+  "channels": { "#orca-ops": "Architrect" },
+  "type": "question"
+}
