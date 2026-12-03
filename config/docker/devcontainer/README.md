@@ -30,15 +30,27 @@ first time. The final image holds only the unpacked tarball, the web client and 
 
 Build arguments and secrets:
 
-|                                  | Default                                   |                                                                         |
-| -------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------- |
-| `NODE_BUILD_IMAGE`               | `docker.io/library/node:24-bookworm`      | Builder base; point it at a registry mirror if Docker Hub is blocked    |
-| `NODE_RUNTIME_IMAGE`             | `docker.io/library/node:24-bookworm-slim` | Runtime base                                                            |
-| `ORCA_SOURCE_COMMIT`             | required                                  | Full commit the build pins Orca's skills to (the context has no `.git`) |
-| `OS_PACKAGES`                    | git, curl, ssh, procps, less, lsof, sudo  | apt packages for the runtime; empty when the base already has them      |
-| `--secret id=extra-ca,src=<pem>` | none                                      | Root CA(s) of a TLS-inspecting proxy; used by the build stage only      |
+|                                            | Default                                   |                                                                         |
+| ------------------------------------------ | ----------------------------------------- | ----------------------------------------------------------------------- |
+| `NODE_BUILD_IMAGE`                         | `docker.io/library/node:24-bookworm`      | Builder base; point it at a registry mirror if Docker Hub is blocked    |
+| `NODE_RUNTIME_IMAGE`                       | `docker.io/library/node:24-bookworm-slim` | Runtime base                                                            |
+| `ORCA_SOURCE_COMMIT`                       | required                                  | Full commit the build pins Orca's skills to (the context has no `.git`) |
+| `OS_PACKAGES`                              | git, curl, ssh, procps, less, lsof, sudo  | apt packages for the runtime; empty when the base already has them      |
+| `--secret id=extra-ca,src=<pem>`           | none                                      | Root CA(s) of a TLS-inspecting proxy; used by the build stage only      |
+| `--build-context node-runtime-cache=<dir>` | none                                      | Pinned Node files for builds that cannot reach nodejs.org (see below)   |
 
 The build honours `HTTP(S)_PROXY` from the build environment.
+
+The server tarball embeds the Node version pinned in `src/shared/node-runtime/node-runtime-pin.ts`.
+The build takes the executable and its `LICENSE` from the builder when `NODE_BUILD_IMAGE` runs
+exactly that Node (`node:<pinned version>-bookworm`), and downloads the rest (the headers, or all
+of it on another Node) from nodejs.org, checking every file against the pin. Where nodejs.org is
+blocked, put `node-v<pin>-headers.tar.gz` (and with another builder Node, the unpacked
+`node-v<pin>-linux-<arch>/bin/node`) in a folder outside the repository and pass it as the
+`node-runtime-cache` build context. Files that don't hash to the pin are downloaded again.
+
+[`config/docker/build.sh`](../build.sh) builds this image and the [Che image](../che/README.md)
+from the committed `HEAD` with these settings for the Che build pod.
 
 ## Run without a devcontainer
 

@@ -85,9 +85,17 @@ function pairFromPage(offer, namespace) {
   )
 }
 
-const offer = JSON.stringify({ deviceToken, publicKeyB64, ...(pairedDeviceId ? { pairedDeviceId } : {}) })
+const offer = JSON.stringify({
+  deviceToken,
+  publicKeyB64,
+  ...(pairedDeviceId ? { pairedDeviceId } : {})
+})
 // The same prefix the page used before Orca took over the scoping, so workspaces keep their data.
-const hash = require('node:crypto').createHash('sha256').update(publicKeyB64).digest('hex').slice(0, 16)
+const hash = require('node:crypto')
+  .createHash('sha256')
+  .update(publicKeyB64)
+  .digest('hex')
+  .slice(0, 16)
 const namespace = `che-orca:${hash}`
 const head =
   `<meta name="orca-storage-namespace" content="${namespace}">` +
@@ -98,7 +106,10 @@ if (!template.includes('</head>')) {
 }
 // Name the browser tab after the Che workspace; the web client never changes the title.
 const escapeHtml = (text) =>
-  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+  text.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+  )
 const workspace = process.env.DEVWORKSPACE_NAME?.trim()
 const titled = workspace
   ? template.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(workspace)} · Orca</title>`)

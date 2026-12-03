@@ -1,0 +1,58 @@
+# Orca injector image for Eclipse Che
+
+The image the `orca-injector` init container of a Che DevWorkspace runs. Its
+`/entrypoint-init-container.sh` copies Orca into the workspace volume at `/orca`; the editor
+container (the Devfile UDI) then runs `/orca/entrypoint.sh`. Nothing in this image runs as the
+editor, so it is Alpine plus `bash` and carries no toolchain.
+
+It does not build Orca. `/opt/orca/{server,web,skills}` come from the
+[devcontainer image](../devcontainer/README.md) built from the same commit; this image adds the
+Che glue.
+
+## Build
+
+Build both images from the committed `HEAD` with [`../build.sh`](../build.sh):
+
+```sh
+config/docker/build.sh          # local only
+config/docker/build.sh --push   # also pushes both images and their :nightly tags
+```
+
+It tags `repoint.sinc.de/mt/orca-devcontainer:<sha12>` and `repoint.sinc.de/mt/che-orca:che-<sha12>`.
+By hand, after building the devcontainer image:
+
+```sh
+podman build --build-arg ORCA_DEVCONTAINER_IMAGE=repoint.sinc.de/mt/orca-devcontainer:<sha12> \
+  --secret id=extra-ca,src=/tmp/che-orca-ca-bundle.pem -t che-orca config/docker/che
+```
+
+| Build argument            | Default                           |                                                  |
+| ------------------------- | --------------------------------- | ------------------------------------------------ |
+| `ORCA_DEVCONTAINER_IMAGE` | required                          | Devcontainer image to take `/opt/orca` from      |
+| `RUNTIME_BASE`            | `docker.io/library/alpine:latest` | Injector base; needs `apk`                       |
+| `--secret id=extra-ca`    | none                              | TLS-inspecting proxy CA, for `apk add bash` only |
+
+## Layout
+
+| Path                                  | Source                         |                                                    |
+| ------------------------------------- | ------------------------------ | -------------------------------------------------- |
+| `/opt/orca/server`                    | devcontainer image             | `orcad` server tarball with its pinned Node        |
+| `/opt/orca/web`, `/opt/orca/skills`   | devcontainer image             | Browser client, Orca's agent skills                |
+| `/opt/orca/bin/orca`, `bin/orca-ide`  | `orca.sh`                      | CLI launcher; runs `/orca/server/bin/orca-ide`     |
+| `/opt/orca/LICENSE`                   | `server/LICENSE`               |                                                    |
+| `/usr/local/bin/orca-entrypoint.sh`   | `entrypoint.sh`                | Editor entrypoint, copied to `/orca/entrypoint.sh` |
+| `/usr/local/bin/orca-pairing-page.js` | `pairing-page.js`              | Writes the auto-pairing page                       |
+| `/usr/local/bin/shared-runtime.sh`    | `runtime.sh`                   | Copied to `/orca/runtime.sh`                       |
+| `/usr/local/bin/shared-bashrc.sh`     | `bashrc.sh`                    | Copied to `/orca/bashrc.sh`                        |
+| `/entrypoint-init-container.sh`       | `entrypoint-init-container.sh` | Injector: replaces `/orca/{server,web,bin,skills}` |
+
+The launcher paths point at `/orca`, where the volume is mounted in the editor, not at
+`/opt/orca`. The devcontainer image's own `/usr/local/bin/orca` link is not copied.
+
+## Constraints
+
+- The injector runs as root: the volume can hold files an older injector wrote under another
+  uid, and only root can replace them.
+- `/opt/orca` is group 0 with group = user permissions, so OpenShift's arbitrary uid (gid 0) in
+  the editor reads the injected files.
+- Only `apk add bash` needs the network here; behind the proxy it uses the `extra-ca` secret.
