@@ -6,6 +6,10 @@
 ARG NODE_BUILD_IMAGE=docker.io/library/node:24-bookworm
 ARG NODE_RUNTIME_IMAGE=docker.io/library/node:24-bookworm-slim
 
+# Pinned Node files (headers, executable) for builds that cannot reach nodejs.org:
+# --build-context node-runtime-cache=<dir>. Empty by default; the build downloads what it misses.
+FROM scratch AS node-runtime-cache
+
 FROM ${NODE_BUILD_IMAGE} AS build
 
 # Behind a TLS-inspecting proxy, pass its root CA: --secret id=extra-ca,src=<pem>. Only this stage sees it.
@@ -20,8 +24,8 @@ ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 
 WORKDIR /src
-# Leaving this folder out keeps edits to the image's own files from invalidating the build cache.
-COPY --exclude=config/docker/devcontainer . .
+# Leaving the image recipes out keeps edits to them from invalidating the build cache.
+COPY --exclude=config/docker . .
 RUN corepack enable && pnpm --version
 
 # Same order as .github/workflows/orca-server-artifact.yml: deps, mobile bundle, template slot, tarball.
@@ -43,14 +47,18 @@ RUN pnpm run build:mobile-web
 ARG ORCA_SOURCE_COMMIT
 ENV ORCA_SOURCE_COMMIT=${ORCA_SOURCE_COMMIT}
 RUN --mount=type=cache,target=/root/.cache/orca-node-runtime \
+    --mount=type=bind,from=node-runtime-cache,target=/node-runtime-seed \
     export ORCA_NODE_RUNTIME_CACHE_DIR=/root/.cache/orca-node-runtime && \
+    cp -a /node-runtime-seed/. "$ORCA_NODE_RUNTIME_CACHE_DIR/" && \
     case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac && \
     for attempt in 1 2 3 4 5; do \
       pnpm build:orcad-template --targets "linux-${arch}-glibc" && break; \
       [ "$attempt" = 5 ] && exit 1; sleep 15; \
     done
 RUN --mount=type=cache,target=/root/.cache/orca-node-runtime \
+    --mount=type=bind,from=node-runtime-cache,target=/node-runtime-seed \
     export ORCA_NODE_RUNTIME_CACHE_DIR=/root/.cache/orca-node-runtime && \
+    cp -a /node-runtime-seed/. "$ORCA_NODE_RUNTIME_CACHE_DIR/" && \
     case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac && \
     for attempt in 1 2 3 4 5; do \
       node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
