@@ -59,10 +59,11 @@ else
 fi
 
 # git archive builds exactly the commit in the tag, without node_modules, out/ or a 6 GB .git
-# (ORCA_SOURCE_COMMIT stands in for git rev-parse).
+# (ORCA_SOURCE_COMMIT stands in for git rev-parse). A fixed mtime lets an unchanged tree reuse the
+# build cache across commits.
 CONTEXT=$(mktemp -d "${TMPDIR:-/var/tmp}/orca-image-context.XXXXXX")
 trap 'rm -rf "$CONTEXT"' EXIT
-git -C "$REPO" archive --format=tar HEAD | tar -x -C "$CONTEXT"
+git -C "$REPO" archive --format=tar --mtime=1980-01-01T00:00:00Z HEAD | tar -x -C "$CONTEXT"
 
 echo "=== devcontainer image $DEVCONTAINER_IMAGE:$SHORT (node $NODE_PIN)"
 "${PM[@]}" build \
