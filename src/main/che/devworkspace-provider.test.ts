@@ -46,6 +46,41 @@ const httpError = (statusCode: number): Error & { statusCode: number } =>
   Object.assign(new Error(`HTTP ${statusCode}`), { statusCode })
 
 describe('DevWorkspaceProvider', () => {
+  it('selects the editor template via ORCA_AGENT_TEMPLATE', () => {
+    expect(requireConfig().template).toBe('orca-agent-editor')
+    expect(configuration({ ...ENV, ORCA_AGENT_TEMPLATE: 'my-agent-editor' })?.template).toBe(
+      'my-agent-editor'
+    )
+    expect(() => configuration({ ...ENV, ORCA_AGENT_TEMPLATE: 'Bad_Name' })).toThrow(
+      /ORCA_AGENT_TEMPLATE/
+    )
+  })
+
+  it('provisions from the configured template name', async () => {
+    const seen: string[] = []
+    const client = {
+      async request(method: string, path: string) {
+        if (method === 'GET') {
+          seen.push(path)
+          return { spec: { components: [] } }
+        }
+        return {}
+      }
+    }
+    const config = configuration({ ...ENV, ORCA_AGENT_TEMPLATE: 'my-agent-editor' })
+    if (!config) {
+      throw new Error('The fixture environment always configures the provider.')
+    }
+    const provider = new DevWorkspaceProvider(config, client)
+    const allocation = resource(provider)
+    await provider.prepare(
+      allocation,
+      'https://github.com/example/repo.git',
+      provider.paths(allocation)
+    )
+    expect(seen.some((path) => path.endsWith('/devworkspacetemplates/my-agent-editor'))).toBe(true)
+  })
+
   for (const env of [
     undefined,
     [

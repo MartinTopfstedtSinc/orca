@@ -25,12 +25,16 @@ export function configuration(env = process.env) {
   if (namespace === source) {
     throw new Error('Agent workspaces require a separate namespace.')
   }
+  const template = env.ORCA_AGENT_TEMPLATE || 'orca-agent-editor'
+  if (!NAME.test(template) || template.length > 63) {
+    throw new Error('ORCA_AGENT_TEMPLATE must be a valid DevWorkspace template name.')
+  }
   return {
     namespace,
     labels: { [CONTROLLER_NAMESPACE]: source, [CONTROLLER]: controller },
     runtimeClass: env.ORCA_AGENT_RUNTIME_CLASS || '',
     timeoutMs: 300_000,
-    template: 'orca-agent-editor'
+    template
   }
 }
 
