@@ -189,6 +189,7 @@ export function normalizeLoadedGlobalSettings(
     visibleTaskProviders: taskProviderSettings.visibleTaskProviders,
     visibleTaskProvidersDefaultedForJira: true,
     visibleTaskProvidersDefaultedForAzureDevOps: true,
+    visibleTaskProvidersDefaultedForBacklogMd: true,
     terminalShortcutPolicy: normalizeTerminalShortcutPolicy(
       parsed.settings?.terminalShortcutPolicy
     ),

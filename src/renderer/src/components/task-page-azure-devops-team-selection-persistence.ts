@@ -33,10 +33,31 @@ export function readAzureDevOpsViewSelection(
   return stored === 'workItems' || stored === 'backlog' || stored === 'board' ? stored : null
 }
 
+/** Work items: the signed-in user's items project-wide, or every assignee in the team's areas. */
+export type AzureDevOpsWorkItemsScope = 'assignedToMe' | 'all'
+
+export const DEFAULT_AZURE_DEVOPS_WORK_ITEMS_SCOPE: AzureDevOpsWorkItemsScope = 'assignedToMe'
+
+/** Per repo, not per level: the Work items list has no level. Shares the view-selection map. */
+export function azureDevOpsWorkItemsScopeKey(repoId: string): string {
+  return `workItemsScope::${repoId}`
+}
+
+export function readAzureDevOpsWorkItemsScope(
+  settings: AzureDevOpsViewSelectionSettings | null | undefined,
+  repoId: string | null
+): AzureDevOpsWorkItemsScope {
+  const stored =
+    repoId === null
+      ? undefined
+      : settings?.azureDevOpsViewSelection?.[azureDevOpsWorkItemsScopeKey(repoId)]
+  return stored === 'all' ? 'all' : DEFAULT_AZURE_DEVOPS_WORK_ITEMS_SCOPE
+}
+
 /** Remembers the view per level; a failed write toasts and leaves the in-memory pick alone. */
 export function persistAzureDevOpsViewSelection(args: {
   key: string
-  view: AzureDevOpsTaskView
+  view: AzureDevOpsTaskView | AzureDevOpsWorkItemsScope
   settings: AzureDevOpsViewSelectionSettings | null | undefined
   updateSettings: (patch: AzureDevOpsViewSelectionSettings) => Promise<unknown>
 }): void {

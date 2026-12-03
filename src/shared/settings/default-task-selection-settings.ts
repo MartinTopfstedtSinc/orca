@@ -9,6 +9,7 @@ type TaskSelectionSettings = Pick<
   | 'visibleTaskProviders'
   | 'visibleTaskProvidersDefaultedForJira'
   | 'visibleTaskProvidersDefaultedForAzureDevOps'
+  | 'visibleTaskProvidersDefaultedForBacklogMd'
   | 'defaultRepoSelection'
   | 'defaultLinearTeamSelection'
   | keyof typeof DEFAULT_AZURE_DEVOPS_BOARDS_SETTINGS
@@ -21,6 +22,7 @@ export const DEFAULT_TASK_SELECTION_SETTINGS: TaskSelectionSettings = {
   visibleTaskProviders: [...TASK_PROVIDERS],
   visibleTaskProvidersDefaultedForJira: true,
   visibleTaskProvidersDefaultedForAzureDevOps: true,
+  visibleTaskProvidersDefaultedForBacklogMd: true,
   defaultRepoSelection: null,
   defaultLinearTeamSelection: null,
   ...DEFAULT_AZURE_DEVOPS_BOARDS_SETTINGS

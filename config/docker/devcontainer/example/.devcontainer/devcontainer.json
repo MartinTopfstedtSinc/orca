@@ -1,0 +1,17 @@
+// Copy this folder into a project to open it in a container that runs Orca.
+{
+  "name": "Orca",
+  "image": "localhost/orca-devcontainer:dev",
+  // Keep the image's entrypoint: it supervises orcad and restarts it if it exits.
+  "overrideCommand": false,
+  // Reaps exited terminal processes.
+  "init": true,
+  "remoteUser": "node",
+  "forwardPorts": [6768],
+  "portsAttributes": {
+    "6768": { "label": "Orca", "protocol": "http", "onAutoForward": "silent" }
+  },
+  // Keeps pairings, settings and sessions when the container is rebuilt.
+  "mounts": ["source=orca-server-data,target=/home/node/.local/share/orca-server,type=volume"],
+  "postAttachCommand": "orca-web-url"
+}

@@ -49,6 +49,8 @@ function area(
       onOpenItem: vi.fn(),
       onUseItem: vi.fn()
     },
+    scope: 'assignedToMe',
+    teamName: null,
     totalItemCount: items.length,
     unhydratedItemCount: 0,
     truncatedAtQueryLimit: null,

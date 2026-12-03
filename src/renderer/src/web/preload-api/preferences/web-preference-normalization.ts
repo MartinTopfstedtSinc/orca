@@ -37,6 +37,14 @@ export function migrateStoredWebSettings(
   stored: Partial<GlobalSettings> & RetiredWebSettings
 ): Partial<GlobalSettings> {
   const current = stripRetiredWebChatSettings(stored)
+  const azureDevOpsSource = showAzureDevOpsTaskSourceOnce(stored)
+  // Why: both one-shot guards append to visibleTaskProviders; Backlog.md must see the
+  // Azure result or its later spread would drop the just-added azure-devops entry.
+  const backlogMdSource = showBacklogMdTaskSourceOnce(
+    azureDevOpsSource.visibleTaskProviders === undefined
+      ? stored
+      : { ...stored, visibleTaskProviders: azureDevOpsSource.visibleTaskProviders }
+  )
   return {
     ...current,
     ...carryChatUiChoices(stored),
@@ -47,7 +55,8 @@ export function migrateStoredWebSettings(
     terminalCustomThemes: normalizeTerminalCustomThemes(stored.terminalCustomThemes),
     ...splitLegacyTerminalColorOverrides(stored),
     ...migratePortugueseUiLanguageOnLoad(stored),
-    ...showAzureDevOpsTaskSourceOnce(stored),
+    ...azureDevOpsSource,
+    ...backlogMdSource,
     ...(hasLegacyMatchTerminalSidebar(stored) ? syncLegacyMatchTerminalSidebar(stored, true) : {})
   }
 }
@@ -73,6 +82,27 @@ function showAzureDevOpsTaskSourceOnce(
   }
 }
 
+/**
+ * A browser that saved its task sources before Backlog.md existed keeps them in its own
+ * storage, so the host profile migration never reaches it. Show the source once; a later
+ * choice in Settings stamps the guard and stays.
+ */
+function showBacklogMdTaskSourceOnce(
+  stored: Partial<GlobalSettings>
+): Pick<GlobalSettings, 'visibleTaskProvidersDefaultedForBacklogMd'> &
+  Partial<Pick<GlobalSettings, 'visibleTaskProviders'>> {
+  if (stored.visibleTaskProvidersDefaultedForBacklogMd === true) {
+    return { visibleTaskProvidersDefaultedForBacklogMd: true }
+  }
+  const saved = stored.visibleTaskProviders
+  return {
+    visibleTaskProvidersDefaultedForBacklogMd: true,
+    ...(Array.isArray(saved) && !saved.includes('backlog-md')
+      ? { visibleTaskProviders: [...saved, 'backlog-md'] }
+      : {})
+  }
+}
+
 /** Retired host intent must not become a new browser-owned legacy choice. */
 export function stripRetiredWebChatSettings(
   settings: Partial<GlobalSettings>
@@ -82,6 +112,28 @@ export function stripRetiredWebChatSettings(
     'experimentalNativeChat',
     'experimentalStructuredNativeChat',
     'openAgentTabsInChatByDefault'
+  ]) {
+    Reflect.deleteProperty(current, key)
+  }
+  return current
+}
+
+/** Browser-local keys that unrelated host settings.update replies must not overwrite. */
+export function stripBrowserLocalRuntimeSettings(
+  settings: Partial<GlobalSettings>
+): Partial<GlobalSettings> {
+  const current = stripRetiredWebChatSettings(settings)
+  for (const key of [
+    'nativeChatAutoContinueAfterUsageLimit',
+    'agentDefaultSurface',
+    'nativeChatProviders',
+    'voice',
+    'hostNotifications',
+    'newTabMenuLayout',
+    'floatingTerminalNewTabMenuLayout',
+    'terminalThemeDark',
+    'terminalThemeLight',
+    'terminalUseSeparateLightTheme'
   ]) {
     Reflect.deleteProperty(current, key)
   }

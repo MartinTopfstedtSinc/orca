@@ -1,4 +1,6 @@
 import type { WorkspacePortPublicUrl } from '../../../shared/workspace/ports/workspace-port-public-url'
+import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
+import { WORKSPACE_PORTS_PUBLIC_URL_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 
 /** What the rest of the runtime needs from Che port exposure, without loading discovery or the proxy. */
 export type ChePortPublicUrls = {
@@ -22,4 +24,9 @@ export function getChePortPublicUrls(): ChePortPublicUrls | null {
 
 export function setChePortPublicUrls(next: ChePortPublicUrls | null): void {
   active = next
+}
+
+/** Advertised only once exposure is wired; Che hosts only, never in the static list. */
+export function chePortRuntimeCapabilities(): RuntimeCapability[] {
+  return active ? [WORKSPACE_PORTS_PUBLIC_URL_RUNTIME_CAPABILITY] : []
 }

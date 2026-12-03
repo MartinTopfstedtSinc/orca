@@ -21,7 +21,7 @@ import { RuntimeRestartWait } from './connection/runtime-restart-wait'
 import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
 import { attachMutationRecovery } from './connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from './connection/types'
-import type { RuntimeCallOptions } from './connection/types'
+import type { OrchestrationContractProbe, RuntimeCallOptions } from './connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   attachDurableMutationRecovery,
@@ -39,20 +39,12 @@ import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../shared/orchestr
 import { buildRuntimeRequestEnvelope } from './connection/runtime-request-envelope'
 import { RemoteRuntimeCompatGate } from './connection/remote-runtime-compat-gate'
 import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
-import * as requestTimeout from './connection/runtime-request-timeout'
-import {
-  isWorkerStartTimeoutWithinTimerLimit,
-  resolveWorkerStartClientTimeoutMs,
-  resolveWorkerStartReadinessTimeoutMs
-} from '../../shared/orchestration/orchestration-timing-budgets'
-import { MAX_TIMER_DELAY_MS } from '../../shared/concurrency/timer-delay'
-import { agentWorkspaceStartBudgetMs } from '../../shared/che/agent-workspace-target'
+import { resolveMethodTimeoutMs } from './connection/runtime-method-timeout'
 import {
   buildOrchestrationRecoveryCommand,
   resolveOrchestrationCliExecutable
 } from '../orchestration/recovery/orchestration-recovery-command'
 
-const LONG_POLL_CLIENT_GRACE_MS = 10_000
 // The host records the launched agent in the caller's chat; older hosts ignore the evidence.
 
 const loadWebSocketTransport = async () => await import('./connection/websocket-transport.js')
@@ -65,7 +57,7 @@ export class RuntimeClient {
   readonly environmentSelector: string | null
   private readonly originalArgs: readonly string[] | undefined
   private readonly remoteCompat: RemoteRuntimeCompatGate
-  private orchestrationContractCheck: Promise<void> | null = null
+  private orchestrationContractCheck: Promise<OrchestrationContractProbe> | null = null
   private readonly requestEvidence = new OrchestrationRequestEvidence(process.env)
   private readonly runtimeSourceFence: RuntimeSourceFence
   private readonly restartWait: RuntimeRestartWait
@@ -99,7 +91,8 @@ export class RuntimeClient {
     params?: unknown,
     options?: RuntimeCallOptions
   ): Promise<RuntimeRpcSuccess<TResult>> {
-    const effectiveTimeoutMs = options?.timeoutMs ?? this.resolveMethodTimeoutMs(method, params)
+    const effectiveTimeoutMs =
+      options?.timeoutMs ?? resolveMethodTimeoutMs(method, this.requestTimeoutMs, params)
     const orchestrationMutation = isOrchestrationMutation(method, params)
     const terminalPromptMutation = isTerminalPromptMutation(method, params)
     const legacyTerminalPrompt = options?.legacyTerminalPrompt === true && terminalPromptMutation
@@ -158,6 +151,7 @@ export class RuntimeClient {
           method,
           params,
           timeoutMs: effectiveTimeoutMs,
+          signal: options?.signal,
           envelope,
           requestSelection: options?.requestSelection
         })
@@ -190,38 +184,6 @@ export class RuntimeClient {
       throw recover(new RuntimeRpcFailureError(response), metadata.runtimeId ?? null)
     }
     return response
-  }
-
-  // Give server-side waits time to finish before the client transport times out.
-  private resolveMethodTimeoutMs(method: string, params?: unknown): number {
-    if (method === 'orchestration.workerStart') {
-      const requestedValue = requestTimeout.getTimeoutMsParam(params)
-      const requested = typeof requestedValue === 'number' ? requestedValue : Number(requestedValue)
-      if (!isWorkerStartTimeoutWithinTimerLimit(requested)) {
-        throw new RuntimeClientError(
-          'invalid_argument',
-          `--timeout-ms is too large for worker-start transport grace; the derived timeout must be <= ${MAX_TIMER_DELAY_MS}ms.`
-        )
-      }
-      // A start that first creates its agent workspace waits for that too.
-      const readiness =
-        resolveWorkerStartReadinessTimeoutMs(requested) + agentWorkspaceStartBudgetMs(params)
-      return Math.max(resolveWorkerStartClientTimeoutMs(readiness), this.requestTimeoutMs)
-    }
-    // A send to a finished worker starts its follow-up, which waits as worker-start does.
-    if (method === 'orchestration.send') {
-      return Math.max(resolveWorkerStartClientTimeoutMs(), this.requestTimeoutMs)
-    }
-    if (
-      (method === 'orchestration.check' && requestTimeout.isWaitingCheck(params)) ||
-      method === 'terminal.wait'
-    ) {
-      const inner = Number(requestTimeout.getTimeoutMsParam(params))
-      if (Number.isFinite(inner) && inner > 0) {
-        return Math.max(inner + LONG_POLL_CLIENT_GRACE_MS, this.requestTimeoutMs)
-      }
-    }
-    return Math.max(requestTimeout.artifactMethodTimeoutMs(method), this.requestTimeoutMs)
   }
 
   async getCliStatus(): Promise<RuntimeRpcSuccess<CliStatusResult>> {
@@ -275,31 +237,31 @@ export class RuntimeClient {
     return getOfflineRuntimeAdmission(this.userDataPath)
   }
 
-  private async ensureOrchestrationContractCompatible(timeoutMs: number): Promise<void> {
+  async ensureOrchestrationContractCompatible(ms = 15_000): Promise<OrchestrationContractProbe> {
     if (!this.orchestrationContractCheck) {
-      this.orchestrationContractCheck = this.checkOrchestrationContractCompatibility(
-        timeoutMs
-      ).catch((error: unknown) => {
+      this.orchestrationContractCheck = this.checkOrchestrationContract(ms).catch((err) => {
         // Failed probes must be retried after transient outages.
         this.orchestrationContractCheck = null
-        throw error
+        throw err
       })
     }
-    await this.orchestrationContractCheck
+    return this.orchestrationContractCheck
   }
 
-  private async checkOrchestrationContractCompatibility(timeoutMs: number): Promise<void> {
+  private async checkOrchestrationContract(timeoutMs: number): Promise<OrchestrationContractProbe> {
     const response = await this.call<RuntimeStatus>('status.get', undefined, { timeoutMs })
     if (this.remoteSelected) {
       this.remoteCompat.noteVerifiedStatus(response.result)
     }
-    if (!response.result.capabilities?.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
+    const capabilities = response.result.capabilities ?? []
+    if (!capabilities.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
       throw new RuntimeClientError(
         'orchestration_migration_required',
         'The connected Orca runtime does not support the current orchestration contract. No effects were applied.',
         orchestrationMigrationData('runtime_capability_missing')
       )
     }
+    return { capabilities, runtimeId: response._meta?.runtimeId }
   }
 
   async openOrca(timeoutMs = 15_000): Promise<RuntimeRpcSuccess<CliStatusResult>> {

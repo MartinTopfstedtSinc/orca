@@ -25,6 +25,11 @@ export type AzureDevOpsAssignedWorkItemsCacheEntry = {
   loadedAt: number
 }
 
+/** Assigned to the signed-in user project-wide, or every assignee in one team's areas. */
+export type AzureDevOpsWorkItemsQuery =
+  | { scope: 'assignedToMe' }
+  | { scope: 'team'; team: AzureDevOpsTeamRoute }
+
 /** What every boards request needs from a repo. Narrow so callers can key effects by identity:
  *  `updateRepo` replaces the Repo object without changing any of these. */
 export type AzureDevOpsRepoIdentity = Pick<Repo, 'id' | 'path' | 'connectionId'>
@@ -34,8 +39,8 @@ export type AzureDevOpsBoardsSlice = {
   azureDevOpsConfigurationByTeam: Record<string, AzureDevOpsTeamConfiguration>
   azureDevOpsBacklogByKey: Record<string, AzureDevOpsBacklogCacheEntry>
   azureDevOpsBoardByKey: Record<string, AzureDevOpsBoardCacheEntry>
-  /** Keyed by repo id alone: the Work items view is project-wide and team-less. */
-  azureDevOpsAssignedWorkItemsByRepo: Record<string, AzureDevOpsAssignedWorkItemsCacheEntry>
+  /** Keyed by `azureDevOpsWorkItemsKey`: repo alone for assigned-to-me, repo and team otherwise. */
+  azureDevOpsWorkItemsByKey: Record<string, AzureDevOpsAssignedWorkItemsCacheEntry>
   loadAzureDevOpsTeams: (repo: AzureDevOpsRepoIdentity) => Promise<AzureDevOpsTeam[]>
   loadAzureDevOpsConfiguration: (
     repo: AzureDevOpsRepoIdentity,
@@ -67,12 +72,14 @@ export type AzureDevOpsBoardsSlice = {
     level: AzureDevOpsBacklogLevel,
     options?: { force?: boolean }
   ) => Promise<AzureDevOpsBoardPage | null>
-  /** Cached assigned items for the repo, fresh or stale, without a request. */
-  readAzureDevOpsAssignedWorkItems: (
-    repo: AzureDevOpsRepoIdentity
-  ) => { page: AzureDevOpsAssignedWorkItemsPage; fresh: boolean } | null
-  loadAzureDevOpsAssignedWorkItems: (
+  /** Cached Work items list for the query, fresh or stale, without a request. */
+  readAzureDevOpsWorkItems: (
     repo: AzureDevOpsRepoIdentity,
+    query: AzureDevOpsWorkItemsQuery
+  ) => { page: AzureDevOpsAssignedWorkItemsPage; fresh: boolean } | null
+  loadAzureDevOpsWorkItems: (
+    repo: AzureDevOpsRepoIdentity,
+    query: AzureDevOpsWorkItemsQuery,
     options?: { force?: boolean }
   ) => Promise<AzureDevOpsAssignedWorkItemsPage>
   /** @param cachedIds Ids the caller holds, so the host only hydrates the children it must. */
@@ -107,6 +114,13 @@ export function azureDevOpsBoardKey(
   return `${azureDevOpsBacklogKey(repo, team, levelId)}::board`
 }
 
+export function azureDevOpsWorkItemsKey(
+  repo: Pick<Repo, 'id'>,
+  query: AzureDevOpsWorkItemsQuery
+): string {
+  return query.scope === 'team' ? `${azureDevOpsTeamKey(repo, query.team)}::workItems` : repo.id
+}
+
 export function isAzureDevOpsBacklogEntryFresh(
   entry: { loadedAt: number },
   now = Date.now()
@@ -132,7 +146,7 @@ export const createAzureDevOpsBoardsSlice: StateCreator<
   azureDevOpsConfigurationByTeam: {},
   azureDevOpsBacklogByKey: {},
   azureDevOpsBoardByKey: {},
-  azureDevOpsAssignedWorkItemsByRepo: {},
+  azureDevOpsWorkItemsByKey: {},
 
   isAzureDevOpsAuthenticated: (repo) =>
     window.api.azureDevOpsBoards.isAuthenticated(repoArgs(repo)),
@@ -215,21 +229,28 @@ export const createAzureDevOpsBoardsSlice: StateCreator<
     return page
   },
 
-  readAzureDevOpsAssignedWorkItems: (repo) => {
-    const entry = get().azureDevOpsAssignedWorkItemsByRepo[repo.id]
+  readAzureDevOpsWorkItems: (repo, query) => {
+    const entry = get().azureDevOpsWorkItemsByKey[azureDevOpsWorkItemsKey(repo, query)]
     return entry ? { page: entry.page, fresh: isAzureDevOpsBacklogEntryFresh(entry) } : null
   },
 
-  loadAzureDevOpsAssignedWorkItems: async (repo, options) => {
-    const cached = get().azureDevOpsAssignedWorkItemsByRepo[repo.id]
+  loadAzureDevOpsWorkItems: async (repo, query, options) => {
+    const key = azureDevOpsWorkItemsKey(repo, query)
+    const cached = get().azureDevOpsWorkItemsByKey[key]
     if (cached && !options?.force && isAzureDevOpsBacklogEntryFresh(cached)) {
       return cached.page
     }
-    const page = await window.api.azureDevOpsBoards.loadAssignedWorkItems(repoArgs(repo))
+    const page =
+      query.scope === 'team'
+        ? await window.api.azureDevOpsBoards.loadTeamWorkItems({
+            ...repoArgs(repo),
+            ...teamArgs(query.team)
+          })
+        : await window.api.azureDevOpsBoards.loadAssignedWorkItems(repoArgs(repo))
     set((state) => ({
-      azureDevOpsAssignedWorkItemsByRepo: {
-        ...state.azureDevOpsAssignedWorkItemsByRepo,
-        [repo.id]: { page, loadedAt: Date.now() }
+      azureDevOpsWorkItemsByKey: {
+        ...state.azureDevOpsWorkItemsByKey,
+        [key]: { page, loadedAt: Date.now() }
       }
     }))
     return page

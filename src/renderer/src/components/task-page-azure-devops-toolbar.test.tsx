@@ -41,6 +41,8 @@ function props(overrides: Partial<AzureDevOpsToolbarProps> = {}): AzureDevOpsToo
     onSelectLevel: vi.fn(),
     view: 'backlog',
     onSelectView: vi.fn(),
+    workItemsScope: 'assignedToMe',
+    onSelectWorkItemsScope: vi.fn(),
     boardAvailable: false,
     showParents: false,
     onToggleShowParents: vi.fn(),

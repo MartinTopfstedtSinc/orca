@@ -19,9 +19,16 @@ import {
   withRuntimeHttpPortRoutes,
   type RuntimeHttpPortRoutes
 } from './runtime-http-port-routes'
+import {
+  isPortListenFallbackError,
+  PinnedPortUnavailableError,
+  resolveWsPortCandidates
+} from './ws-port-bind'
+export { PinnedPortUnavailableError }
 import { REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import {
   classifyNetworkSource,
+  normalizeSourceAddress,
   type NetworkSourceClass
 } from './source-admission/network-source-class'
 import { UnauthenticatedSourceCap } from './source-admission/ws-unauthenticated-source-cap'
@@ -29,6 +36,11 @@ import type { WebSocketSourceGuard } from './source-admission/ws-network-source-
 import { reserveBrowserTunnelOrcaListenerPort } from '../../../../browser/network/tunnels/browser-network-tunnel-destination-policy'
 
 export const WEBSOCKET_TRANSPORT_MAX_MESSAGE_BYTES = REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES
+export type DirectSocketSource = {
+  transport: 'direct'
+  sourceClass?: NetworkSourceClass
+  offComputer?: boolean
+}
 // Allow many remote-desktop streams so stale ones cannot starve control RPCs.
 const WEBSOCKET_TRANSPORT_MAX_CONNECTIONS = 128
 // Bound pre-upgrade descriptors independently above the WS cap.
@@ -88,10 +100,7 @@ export class WebSocketTransport implements RpcTransport {
   private preAuthTimers = new WeakMap<WebSocket, ReturnType<typeof setTimeout>>()
   private readonly sourceCap = new UnauthenticatedSourceCap()
   // Captured at upgrade: a closed socket no longer reports its peer.
-  private readonly peers = new WeakMap<
-    WebSocket,
-    { socket: Socket; sourceClass: NetworkSourceClass | null }
-  >()
+  private readonly peers = new WeakMap<WebSocket, { socket: Socket; source: DirectSocketSource }>()
 
   constructor({
     host,
@@ -147,8 +156,8 @@ export class WebSocketTransport implements RpcTransport {
     }
   }
 
-  sourceClassOf(ws: WebSocket): NetworkSourceClass | null {
-    return this.peers.get(ws)?.sourceClass ?? null
+  peerSourceOf(ws: WebSocket): DirectSocketSource {
+    return this.peers.get(ws)?.source ?? { transport: 'direct' }
   }
 
   terminateClientConnections(clientId: string): number {
@@ -189,21 +198,12 @@ export class WebSocketTransport implements RpcTransport {
       })
       return
     }
-    // Keep pairings on persisted fallback, unless explicitly pinned; try deterministic rungs before port 0 (STA-1511, #8535).
-    const persistedFallbackPort =
-      this.fallbackPort !== undefined && this.fallbackPort !== 0 && this.fallbackPort !== this.port
-        ? this.fallbackPort
-        : undefined
-    const configuredPorts =
-      persistedFallbackPort === undefined
-        ? [this.port]
-        : this.preferPinnedPort
-          ? [this.port, persistedFallbackPort]
-          : [persistedFallbackPort, this.port]
-    const candidatePorts = [
-      ...configuredPorts,
-      ...this.fallbackLadder.filter((port) => !configuredPorts.includes(port))
-    ]
+    const { candidatePorts, persistedFallbackPort } = resolveWsPortCandidates({
+      port: this.port,
+      fallbackPort: this.fallbackPort,
+      preferPinnedPort: this.preferPinnedPort,
+      fallbackLadder: this.fallbackLadder
+    })
     for (const port of candidatePorts) {
       try {
         await this.tryListen(port)
@@ -255,7 +255,10 @@ export class WebSocketTransport implements RpcTransport {
         !this.sourceCap.admit(socket)
       ) {
         socket.destroy()
+        return
       }
+      // Disable Nagle so small interactive terminal/RPC frames don't stall on delayed ACKs.
+      socket.setNoDelay(true)
     })
 
     const wss = createRuntimeWebSocketServer(
@@ -265,9 +268,19 @@ export class WebSocketTransport implements RpcTransport {
     )
 
     wss.on('connection', (ws, request) => {
+      const { localAddress, remoteAddress } = request.socket
+      const sourceClass = classifyNetworkSource(remoteAddress)
       this.peers.set(ws, {
         socket: request.socket,
-        sourceClass: classifyNetworkSource(request.socket.remoteAddress)
+        source: {
+          transport: 'direct',
+          sourceClass: sourceClass ?? undefined,
+          // A local browser can also open its own serve URL via the computer's LAN address.
+          offComputer:
+            sourceClass !== null &&
+            sourceClass !== 'loopback' &&
+            normalizeSourceAddress(remoteAddress) !== normalizeSourceAddress(localAddress)
+        }
       })
       if (wss.clients.size > WEBSOCKET_TRANSPORT_MAX_CONNECTIONS) {
         rejectNodeWebSocketOverCapacity(ws)
@@ -313,33 +326,4 @@ export class WebSocketTransport implements RpcTransport {
       getConnectionCloseHandler: () => this.connectionCloseHandler
     })
   }
-}
-
-export class PinnedPortUnavailableError extends Error {
-  readonly code = 'pinned_port_unavailable'
-
-  constructor(host: string, port: number, cause: unknown) {
-    const reason = cause instanceof Error && 'code' in cause ? String(cause.code) : 'unavailable'
-    super(
-      `Port ${port} on ${host} is unavailable (${reason}). Stop whatever is using it, or pass a different --port.`,
-      { cause }
-    )
-    this.name = 'PinnedPortUnavailableError'
-  }
-}
-
-function isPortListenFallbackError(error: unknown, port: number): boolean {
-  if (!(error instanceof Error) || !('code' in error)) {
-    return false
-  }
-  if (error.code === 'EADDRINUSE') {
-    return true
-  }
-  return (
-    error.code === 'EACCES' &&
-    'syscall' in error &&
-    error.syscall === 'listen' &&
-    'port' in error &&
-    error.port === port
-  )
 }

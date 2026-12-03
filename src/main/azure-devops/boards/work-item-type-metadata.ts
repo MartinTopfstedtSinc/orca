@@ -40,22 +40,30 @@ function normalizeIconUrl(value: unknown): string | null {
 }
 
 /**
- * State names that every one of the given types which defines them puts in the
- * `Removed` category, so a query can exclude them.
+ * State names that every one of the given types which defines them puts in one of
+ * `categories`, so a query can exclude them.
  */
+export function stateNamesInCategoriesForTypes(
+  typeNames: Iterable<string>,
+  workItemTypes: Record<string, AzureDevOpsWorkItemTypeMetadata>,
+  categories: readonly AzureDevOpsStateCategory[]
+): string[] {
+  const matched = new Set<string>()
+  const live = new Set<string>()
+  for (const typeName of typeNames) {
+    for (const state of workItemTypes[typeName]?.states ?? []) {
+      ;(categories.includes(state.category) ? matched : live).add(state.name)
+    }
+  }
+  // Why: the workflow is per type, so a name another type uses for active work must stay in the query.
+  return [...matched].filter((name) => !live.has(name))
+}
+
 export function removedStateNamesForTypes(
   typeNames: Iterable<string>,
   workItemTypes: Record<string, AzureDevOpsWorkItemTypeMetadata>
 ): string[] {
-  const removed = new Set<string>()
-  const live = new Set<string>()
-  for (const typeName of typeNames) {
-    for (const state of workItemTypes[typeName]?.states ?? []) {
-      ;(state.category === 'Removed' ? removed : live).add(state.name)
-    }
-  }
-  // Why: the workflow is per type, so a name another type uses for active work must stay in the query.
-  return [...removed].filter((name) => !live.has(name))
+  return stateNamesInCategoriesForTypes(typeNames, workItemTypes, ['Removed'])
 }
 
 export async function getAzureDevOpsWorkItemTypes(

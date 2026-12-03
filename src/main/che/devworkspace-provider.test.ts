@@ -81,7 +81,6 @@ describe('DevWorkspaceProvider', () => {
         }
       }
       const provider = new DevWorkspaceProvider(requireConfig(), client)
-      provider.routeHost = async () => 'agent.apps.example.test'
       provider.ready = async () => ({
         schemaVersion: 1,
         pairingCode: 'pairing',
@@ -94,7 +93,13 @@ describe('DevWorkspaceProvider', () => {
       expect(runtime.container.image).toBe('quay.io/devfile/universal-developer-image:latest')
       expect(runtime.container.mountSources).toBe(true)
       expect(runtime.container.env?.filter((item) => item.name === 'ORCA_PAIRING_ADDRESS')).toEqual(
-        [{ name: 'ORCA_PAIRING_ADDRESS', value: 'wss://agent.apps.example.test/' }]
+        [
+          {
+            name: 'ORCA_PAIRING_ADDRESS',
+            value:
+              'ws://orca-agent-00000000-0000-0000-0000-000000000000.developer-agent-devspaces.svc:6768/'
+          }
+        ]
       )
       if (env) {
         expect(runtime.container.env?.some((item) => item.name === 'KEEP')).toBe(true)
@@ -124,7 +129,6 @@ describe('DevWorkspaceProvider', () => {
       }
     }
     const provider = new DevWorkspaceProvider(requireConfig(), client)
-    provider.routeHost = async () => 'agent.apps.example.test'
     await expect(
       provider.create(resource(provider), 'https://github.com/example/repo.git')
     ).rejects.toMatchObject({ fallback: true })
@@ -143,7 +147,6 @@ describe('DevWorkspaceProvider', () => {
       }
     }
     const provider = new DevWorkspaceProvider(requireConfig(), client)
-    provider.routeHost = async () => 'agent.apps.example.test'
     provider.ready = async () => {
       throw new Error('Timed out')
     }
@@ -191,8 +194,8 @@ describe('DevWorkspaceProvider', () => {
     expect(
       await provider(
         () => ({}),
-        (name) => name !== 'routes'
+        (name) => name !== 'services'
       ).unavailable()
-    ).toMatch(/cannot create routes/)
+    ).toMatch(/cannot create services/)
   })
 })
