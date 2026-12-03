@@ -99,7 +99,7 @@ const hash = require('node:crypto')
 const namespace = `che-orca:${hash}`
 const head =
   `<meta name="orca-storage-namespace" content="${namespace}">` +
-  `<script>(${pairFromPage})(${offer.replace(/</g, '\\u003c')}, ${JSON.stringify(namespace)})</script>`
+  `<script>(${pairFromPage.toString()})(${offer.replace(/</g, '\\u003c')}, ${JSON.stringify(namespace)})</script>`
 const template = fs.readFileSync(templatePath, 'utf8')
 if (!template.includes('</head>')) {
   throw new Error(`${templatePath} has no </head>`)
