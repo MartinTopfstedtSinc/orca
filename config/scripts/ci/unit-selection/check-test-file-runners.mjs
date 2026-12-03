@@ -56,6 +56,13 @@ const NON_UNIT_TEST_RUNNERS = [
     mirrors: ["'tests/tools/benchmarks/bot-chat-tree/bot-chat-tree-notices-benchmark.ts'"]
   },
   {
+    name: 'Che image build (config/docker/build.sh)',
+    manual: true,
+    include: ['config/docker/che/rocketchat/*.test.cjs'],
+    sources: ['config/docker/che/Dockerfile'],
+    mirrors: ['node --test /tmp/rocketchat/rc-relay.test.cjs']
+  },
+  {
     name: 'mobile',
     include: ['mobile/src/**/*.test.ts', 'mobile/src/**/*.test.tsx', 'mobile/scripts/**/*.test.ts'],
     sources: ['mobile/vitest.config.ts'],
