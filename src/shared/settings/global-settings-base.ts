@@ -1,3 +1,4 @@
+import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { ChePortExposureSettings } from '../workspace/ports/workspace-port-public-url'
@@ -105,4 +106,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   AzureDevOpsBoardsSettings &
   AzureDevOpsVisibilityGuardSettings &
   ChePortExposureSettings &
-  FloatingWorkspaceRolloutSettings
+  FloatingWorkspaceRolloutSettings & {
+    experimentalAccountSwitching?: boolean
+    providerAccountOrder?: ProviderAccountOrder
+  }

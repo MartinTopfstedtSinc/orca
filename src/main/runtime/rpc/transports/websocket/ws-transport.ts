@@ -40,6 +40,7 @@ export type DirectSocketSource = {
   transport: 'direct'
   sourceClass?: NetworkSourceClass
   offComputer?: boolean
+  hasUpgradeOrigin?: boolean
 }
 // Allow many remote-desktop streams so stale ones cannot starve control RPCs.
 const WEBSOCKET_TRANSPORT_MAX_CONNECTIONS = 128
@@ -279,7 +280,8 @@ export class WebSocketTransport implements RpcTransport {
           offComputer:
             sourceClass !== null &&
             sourceClass !== 'loopback' &&
-            normalizeSourceAddress(remoteAddress) !== normalizeSourceAddress(localAddress)
+            normalizeSourceAddress(remoteAddress) !== normalizeSourceAddress(localAddress),
+          hasUpgradeOrigin: request.headers.origin !== undefined
         }
       })
       if (wss.clients.size > WEBSOCKET_TRANSPORT_MAX_CONNECTIONS) {
