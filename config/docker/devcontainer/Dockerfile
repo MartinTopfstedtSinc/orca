@@ -24,15 +24,42 @@ ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 
 WORKDIR /src
-# Leaving the image recipes out keeps edits to them from invalidating the build cache.
-COPY --exclude=config/docker . .
-# These steps are deliberately merged into few layers: on the Che build pod the only usable
-# storage driver is vfs, where every layer commit re-copies the whole tree, so each saved
-# layer is several GB of I/O. Nothing here changes what runs, in what order.
+# Lockfile-first install: copy only what pnpm install reads, so the expensive install layer
+# below stays a cache hit across source-only changes (the common case). The member list mirrors
+# pnpm-workspace.yaml, mobile's file: dependency and both patchedDependencies blocks: if a new
+# workspace member, file: dependency or patch lands, add it here too. The post-source reconcile
+# install below self-heals a missed entry (it just costs one uncached install that one time).
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY config/pnpmfile.cjs ./config/
+COPY config/patches/*.patch ./config/patches/
+COPY native/windows-notifications/package.json ./native/windows-notifications/
+COPY native/windows-registry/package.json ./native/windows-registry/
+COPY native/windows-security/package.json ./native/windows-security/
+COPY src/packages/process-host/package.json ./src/packages/process-host/
+COPY mobile/package.json mobile/pnpm-lock.yaml mobile/pnpm-workspace.yaml ./mobile/
+COPY mobile/patches/*.patch ./mobile/patches/
+COPY mobile/packages/expo-two-way-audio/package.json ./mobile/packages/expo-two-way-audio/
 # Same order as .github/workflows/orca-server-artifact.yml: deps, mobile bundle, template slot, tarball.
 # Retries ride out flaky proxies; the store cache keeps finished downloads between attempts and builds.
 RUN --mount=type=cache,target=/root/.cache/pnpm-store \
     corepack enable && pnpm --version && \
+    for attempt in 1 2 3 4 5; do \
+      pnpm install --frozen-lockfile --ignore-scripts --store-dir /root/.cache/pnpm-store && break; \
+      [ "$attempt" = 5 ] && exit 1; sleep 15; \
+    done && \
+    if [ -d node_modules/bun ]; then pnpm rebuild bun; fi && \
+    (cd mobile && for attempt in 1 2 3 4 5; do \
+      pnpm install --frozen-lockfile --store-dir /root/.cache/pnpm-store && break; \
+      [ "$attempt" = 5 ] && exit 1; sleep 15; \
+    done)
+# Full source; changes here (and only here) invalidate the build layers below.
+# Leaving the image recipes out keeps edits to them from invalidating the build cache.
+COPY --exclude=config/docker . .
+# Reconcile install: a no-op (store-cached) when the list above is current; self-heals a new
+# workspace member or patch it missed. The rest is merged into this layer as before: on the Che
+# build pod the only usable storage driver is vfs, where every layer commit re-copies the whole
+# tree, so each saved layer is several GB of I/O. Nothing here changes what runs, in what order.
+RUN --mount=type=cache,target=/root/.cache/pnpm-store \
     for attempt in 1 2 3 4 5; do \
       pnpm install --frozen-lockfile --ignore-scripts --store-dir /root/.cache/pnpm-store && break; \
       [ "$attempt" = 5 ] && exit 1; sleep 15; \
