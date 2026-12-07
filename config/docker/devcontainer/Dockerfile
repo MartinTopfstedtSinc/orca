@@ -41,6 +41,9 @@ COPY mobile/patches/*.patch ./mobile/patches/
 COPY mobile/packages/expo-two-way-audio/package.json ./mobile/packages/expo-two-way-audio/
 # Same order as .github/workflows/orca-server-artifact.yml: deps, mobile bundle, template slot, tarball.
 # Retries ride out flaky proxies; the store cache keeps finished downloads between attempts and builds.
+# Both installs skip lifecycle scripts: the root one always (bun's is rebuilt explicitly, as before),
+# mobile's because its postinstall is a source build that needs the full tree, which lands in the
+# copy below. The skipped mobile lifecycle runs in the reconcile layer, where the tree exists.
 RUN --mount=type=cache,target=/root/.cache/pnpm-store \
     corepack enable && pnpm --version && \
     for attempt in 1 2 3 4 5; do \
@@ -49,7 +52,7 @@ RUN --mount=type=cache,target=/root/.cache/pnpm-store \
     done && \
     if [ -d node_modules/bun ]; then pnpm rebuild bun; fi && \
     (cd mobile && for attempt in 1 2 3 4 5; do \
-      pnpm install --frozen-lockfile --store-dir /root/.cache/pnpm-store && break; \
+      pnpm install --frozen-lockfile --ignore-scripts --store-dir /root/.cache/pnpm-store && break; \
       [ "$attempt" = 5 ] && exit 1; sleep 15; \
     done)
 # Full source; changes here (and only here) invalidate the build layers below.
@@ -70,6 +73,8 @@ RUN --mount=type=cache,target=/root/.cache/pnpm-store \
       pnpm install --frozen-lockfile --store-dir /root/.cache/pnpm-store && break; \
       [ "$attempt" = 5 ] && exit 1; sleep 15; \
     done) && \
+    (cd mobile && pnpm rebuild) && \
+    (cd mobile && pnpm run postinstall) && \
     pnpm run build:mobile-web
 # The build pins Orca's skills to this commit; pass --build-arg ORCA_SOURCE_COMMIT=$(git rev-parse HEAD).
 ARG ORCA_SOURCE_COMMIT
