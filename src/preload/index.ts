@@ -36,7 +36,6 @@ import { linearApi } from './api/work-items/linear-bridge'
 import { jiraApi } from './api/work-items/jira-bridge'
 import { azureDevOpsBoardsApi } from './api/azure-devops-boards-bridge'
 import { starNagApi } from './api/onboarding/star-nag-bridge'
-import { agentHookConsentApi } from './api/agent-hook-consent/agent-hook-consent-bridge'
 import { diagnosticsApi } from './api/diagnostics/diagnostics-bridge'
 import { settingsApi } from './api/preferences/settings-bridge'
 import { agentAwakeApi } from './api/agent-status/agent-awake-bridge'
@@ -61,6 +60,7 @@ import { shellApi } from './api/terminal/shell-bridge'
 import { botChangesApi } from './api/bot-changes-bridge'
 import { googleSetupApi } from './api/google-setup-bridge'
 import { slackHandOffApi } from './api/slack-hand-off-bridge'
+import { sharedBotHostsApi } from './api/shared-bot-hosts-bridge'
 import { avatarGenerationApi } from './api/avatar-generation-bridge'
 import { skillsApi } from './api/skills/skills-bridge'
 import { petApi } from './api/pets/pet-bridge'
@@ -151,7 +151,6 @@ const api = {
   jira: jiraApi,
   azureDevOpsBoards: azureDevOpsBoardsApi,
   starNag: starNagApi,
-  agentHookConsent: agentHookConsentApi,
   telemetryTrack: telemetryTrackApi,
   telemetrySetOptIn: telemetrySetOptInApi,
   telemetryAcknowledgeBanner: telemetryAcknowledgeBannerApi,
@@ -181,6 +180,7 @@ const api = {
   botChanges: botChangesApi,
   googleSetup: googleSetupApi,
   slackHandOff: slackHandOffApi,
+  sharedBotHosts: sharedBotHostsApi,
   avatarGeneration: avatarGenerationApi,
   skills: skillsApi,
   pet: petApi,

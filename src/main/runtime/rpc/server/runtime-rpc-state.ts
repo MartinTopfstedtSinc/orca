@@ -9,6 +9,7 @@ import {
 import type { RpcTransport } from '../transport'
 import type { WebSocket } from 'ws'
 import type { DeviceRegistry } from './pairing/device-registry'
+import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import { RuntimeClientConnectionLog } from './runtime-rpc-client-connection-log'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
 import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
@@ -24,6 +25,8 @@ import type { MobileDesktopRelay } from '../../mobile-desktop-relay/mobile-deskt
 import type { MobileRelayHostCatalog } from '../../mobile-desktop-relay/mobile-relay-host-catalog'
 import { RelayRevokeOutbox } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import { PushUnregisterOutbox } from '../../push/push-unregister-outbox'
+import { BotSharePhoneCredentialOutbox } from '../../../bots/team-share/bot-share-phone-credentials'
+import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import { RuntimeBinaryMessageRouter } from './runtime-binary-message-router'
 import { eraseRpcMethods, isStreamingMethod, type RpcResponse } from '../core'
 import { errorResponse } from '../responses/rpc-response'
@@ -52,11 +55,19 @@ import {
   type PairingOfferUnavailable,
   DEFAULT_WS_PORT
 } from './runtime-rpc-pairing-types'
+import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
 import { DeclaredDesktopClients } from './pairing/declared-desktop-clients'
 import { AuthenticatedSourceRecorder } from './network-source-policy-store'
 import type { ServeNetworkSourceOptions } from './serve-network-source-policy'
 import type { WebSocketSourceGuard } from '../transports/websocket/source-admission/ws-network-source-guard'
-import { loadChePortRoutes } from '../../../che/ports/che-port-routes-loader'
+
+// One socket's dispatch abort state; streaming requests are keyed by id so rpc.cancel can end
+// one without closing the socket.
+type WsDispatchAbortState = {
+  controllers: Set<AbortController>
+  byRequestId: Map<string, AbortController>
+  abortOnClose: () => void
+}
 
 export class RuntimeRpcState {
   protected readonly runtime: OrcaRuntimeService
@@ -92,7 +103,9 @@ export class RuntimeRpcState {
   protected readonly specializedLongPollCap: number
   protected readonly relayRevokeOutbox: RelayRevokeOutbox
   protected readonly pushUnregisterOutbox: PushUnregisterOutbox
+  protected readonly phoneCredentialOutbox: BotSharePhoneCredentialOutbox
   protected deviceRegistry: DeviceRegistry | null = null
+  protected botShareDevices: BotShareDeviceStore | null = null
   protected e2eeKeypair: E2EEKeypair | null = null
   protected hostDescriptor: RuntimeHostDescriptor | null = null
   protected pairingInitializationFailure: PairingOfferUnavailable | null = null
@@ -110,6 +123,7 @@ export class RuntimeRpcState {
   protected detachPairedServerRows: (() => void) | null = null
   protected detachRelayHostsChanges: (() => void) | null = null
   protected readonly declaredDesktopClients = new DeclaredDesktopClients()
+  protected readonly relayedRuntimeClients = new RelayedRuntimeClients()
   protected readonly authenticatedSourceRecorder: AuthenticatedSourceRecorder
   // Why: lets an automatic mint install a provider whose launch-time construction failed.
   protected mobileRelayPairingProviderInstaller: (() => Promise<unknown>) | null = null
@@ -137,15 +151,7 @@ export class RuntimeRpcState {
   protected onPairedDevicesChanged: (() => void) | null = null
   protected unpairedDeviceAuthThrottle: UnpairedDeviceAuthThrottle | null = null
   protected readonly binaryMessageRouter = new RuntimeBinaryMessageRouter()
-  protected readonly wsDispatchAbortStates = new Map<
-    WebSocket,
-    {
-      controllers: Set<AbortController>
-      // Streaming requests by id, so rpc.cancel can end one without closing the socket.
-      byRequestId: Map<string, AbortController>
-      abortOnClose: () => void
-    }
-  >()
+  protected readonly wsDispatchAbortStates = new Map<WebSocket, WsDispatchAbortState>()
   // Count long-running dispatches separately from socket maxConnections (design §§3.1, 7).
   protected activeLongPolls = 0
   protected activeAgentWaitLongPolls = 0
@@ -218,24 +224,24 @@ export class RuntimeRpcState {
     this.specializedLongPollCap = Math.max(1, Math.floor(longPollCap * SPECIALIZED_LONG_POLL_SHARE))
     this.relayRevokeOutbox = new RelayRevokeOutbox(userDataPath)
     this.pushUnregisterOutbox = new PushUnregisterOutbox(userDataPath)
+    this.phoneCredentialOutbox = new BotSharePhoneCredentialOutbox(
+      userDataPath,
+      () => this.runtime.getConnectorCloud(),
+      teamSharingOn
+    )
     this.authenticatedSourceRecorder = new AuthenticatedSourceRecorder(userDataPath)
     this.runtime.configureNotificationDismissalStore(userDataPath)
   }
 
   protected noteRemoteRuntimeClientReady(socket: AuthenticatedMobileSocket): void {
     const observer = this.onRemoteRuntimeClientReady
-    if (!observer) {
-      return
-    }
-    const {
-      device: { pairingReach },
-      transport
-    } = socket
+    const { device, transport } = socket
     if (
-      pairingReach !== 'this-computer' &&
+      observer &&
+      device.pairingReach !== 'this-computer' &&
       (transport.transport === 'relay' ||
         transport.offComputer ||
-        (pairingReach === 'network' && observer.includeForwardedPairings))
+        (device.pairingReach === 'network' && observer.includeForwardedPairings))
     ) {
       observer.notify()
     }
@@ -319,10 +325,5 @@ export class RuntimeRpcState {
     this.clientConnectionLog?.close()
     this.clientConnectionLog = new RuntimeClientConnectionLog()
     return this.clientConnectionLog
-  }
-
-  /** Che pods proxy their ports through the runtime listener; elsewhere this adds nothing. */
-  protected loadPortRoutes(): ReturnType<typeof loadChePortRoutes> {
-    return loadChePortRoutes(this.runtime)
   }
 }

@@ -264,7 +264,7 @@ export async function getAzureDevOpsPullRequestForBranch(
   const raw = await requestAzureDevOpsJson<RawAzureDevOpsPullRequest>(
     repo,
     `${pullRequestsPath}/${encodePathSegment(String(linkedPRNumber))}`,
-    {},
+    { allowNotFound: true },
     throwOnFailure
   )
   return raw ? normalizePullRequest(repo, repository.idOrName, repository.webBaseUrl, raw) : null

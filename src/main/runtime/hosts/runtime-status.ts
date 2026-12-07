@@ -23,8 +23,7 @@ import {
   runtimeBrowserCommandsFactorySupportsEngineCapability,
   runtimeBrowserEngineIdentity,
   runtimeBrowserCommandsFactorySupportsClientHosting,
-  runtimeBrowserCommandsFactoryLimitsClientPagesToDefaultProfile,
-  runtimeBrowserUnavailableCause
+  runtimeBrowserCommandsFactoryLimitsClientPagesToDefaultProfile
 } from '../browser/installation/runtime-browser-commands-factory'
 import { isBrowserIdentityModeStoreInitialized } from '../../browser/identity/mode/browser-identity-mode-store'
 import {
@@ -35,7 +34,7 @@ import { ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../../../sh
 import { advertisedOrcadMigrationDestinationCapabilities } from '../../orcad/migration/orcad-migration-destination-capabilities'
 import {
   MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY,
-  USAGE_CREDENTIALS_RUNTIME_CAPABILITY
+  USAGE_POLLER_REQUIRED_CAPABILITIES
 } from '../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { hostAccountSignInRunsOn } from '../agent-session/environment/host-account-sign-in-flows'
 import {
@@ -83,6 +82,7 @@ import { getRecipeVmWaker } from '../workspaces/sleep/recipe-vm-waker-registry'
 import { chePortRuntimeCapabilities } from '../../che/ports/che-port-exposure-registry'
 import { HOST_RECIPE_VM_WAKE_CAPABILITY } from '../../../shared/remote-runtime/recipe-vm-wake'
 import { isDesktopBrowserBridgeHostEnabled } from '../desktop-browser-bridge/desktop-browser-bridge-registry'
+import { effectiveBrowserUnavailableCause } from './runtime-status-paired-browser-cause'
 import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { darkSwitchRuntimeCapabilities } from '../construction/dark-switch-runtime-capabilities'
 import { supportsDurableTerminalPromptDelivery } from '../terminal/input/durable-terminal-prompt-delivery-support'
@@ -196,8 +196,8 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (capability !== TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY || durablePromptDelivery) &&
           (capability !== REMOTE_SERVER_UPDATE_CAPABILITY || remoteUpdater) &&
           (capability !== REMOTE_SERVER_UPDATE_PINNED_CAPABILITY || remoteUpdater) &&
-          // Only hosts running their own usage poller can consume saved keys.
-          (capability !== USAGE_CREDENTIALS_RUNTIME_CAPABILITY || hasUsageRateLimits) &&
+          // Only hosts running their own usage poller can consume saved keys or spend Claude resets.
+          (hasUsageRateLimits || !USAGE_POLLER_REQUIRED_CAPABILITIES.has(capability)) &&
           (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
       )
       capabilities.push(BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY)
@@ -243,7 +243,12 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const windowsProcessStartTimeAvailable =
       process.platform === 'win32' && isWindowsProcessStartTimeAvailable()
     // Report the actual failure so operators are not told to fix already-correct configuration.
-    const cause = canBrowse || hasHeadlessCommands ? null : runtimeBrowserUnavailableCause()
+    const cause = effectiveBrowserUnavailableCause(
+      canBrowse,
+      hasHeadlessCommands,
+      desktopBrowserBridge,
+      this
+    )
     const terminalDegradation = runtimeTerminalDegradation()
     const persistentPtysUnavailable = !this.canRecoverPersistentLocalPtysFn()
     let degradations: RuntimeDegradation[] | undefined
