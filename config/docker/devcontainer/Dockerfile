@@ -47,14 +47,14 @@ RUN --mount=type=secret,id=extra-ca,required=false \
       cp /run/secrets/extra-ca /usr/local/share/ca-certificates/extra-ca.crt && update-ca-certificates; \
     fi && \
     corepack enable && pnpm --version && \
-    for attempt in 1 2 3 4 5; do \
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do \
       pnpm install --frozen-lockfile --ignore-scripts --store-dir /root/.cache/pnpm-store && break; \
-      [ "$attempt" = 5 ] && exit 1; sleep 15; \
+      [ "$attempt" = 10 ] && exit 1; sleep 60; \
     done && \
     if [ -d node_modules/bun ]; then pnpm rebuild bun; fi && \
-    (cd mobile && for attempt in 1 2 3 4 5; do \
+    (cd mobile && for attempt in 1 2 3 4 5 6 7 8 9 10; do \
       pnpm install --frozen-lockfile --ignore-scripts --store-dir /root/.cache/pnpm-store && break; \
-      [ "$attempt" = 5 ] && exit 1; sleep 15; \
+      [ "$attempt" = 10 ] && exit 1; sleep 60; \
     done)
 # Full source; changes here (and only here) invalidate the build layers below.
 # Leaving the image recipes out keeps edits to them from invalidating the build cache.
@@ -72,15 +72,15 @@ ENV ORCA_SOURCE_COMMIT=${ORCA_SOURCE_COMMIT}
 RUN --mount=type=cache,target=/root/.cache/pnpm-store \
     --mount=type=cache,target=/root/.cache/orca-node-runtime \
     --mount=type=bind,from=node-runtime-cache,target=/node-runtime-seed \
-    for attempt in 1 2 3 4 5; do \
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do \
       pnpm install --frozen-lockfile --ignore-scripts --store-dir /root/.cache/pnpm-store && break; \
-      [ "$attempt" = 5 ] && exit 1; sleep 15; \
+      [ "$attempt" = 10 ] && exit 1; sleep 60; \
     done && \
     if [ -d node_modules/bun ]; then pnpm rebuild bun; fi && \
     pnpm run build:packages && \
-    (cd mobile && for attempt in 1 2 3 4 5; do \
+    (cd mobile && for attempt in 1 2 3 4 5 6 7 8 9 10; do \
       pnpm install --frozen-lockfile --store-dir /root/.cache/pnpm-store && break; \
-      [ "$attempt" = 5 ] && exit 1; sleep 15; \
+      [ "$attempt" = 10 ] && exit 1; sleep 60; \
     done) && \
     (cd mobile && pnpm rebuild) && \
     (cd mobile && pnpm run postinstall) && \
@@ -88,14 +88,14 @@ RUN --mount=type=cache,target=/root/.cache/pnpm-store \
     export ORCA_NODE_RUNTIME_CACHE_DIR=/root/.cache/orca-node-runtime && \
     cp -a /node-runtime-seed/. "$ORCA_NODE_RUNTIME_CACHE_DIR/" && \
     case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac && \
-    for attempt in 1 2 3 4 5; do \
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do \
       pnpm build:orcad-template --targets "linux-${arch}-glibc" && break; \
-      [ "$attempt" = 5 ] && exit 1; sleep 15; \
+      [ "$attempt" = 10 ] && exit 1; sleep 60; \
     done && \
-    for attempt in 1 2 3 4 5; do \
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do \
       node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
         --template out/orcad-template --target "linux-${arch}-glibc" --out-dir out/orca-server && break; \
-      [ "$attempt" = 5 ] && exit 1; sleep 15; \
+      [ "$attempt" = 10 ] && exit 1; sleep 60; \
     done && \
     mkdir -p /stage/server && \
     tar -xzf "out/orca-server/orca-server-linux-${arch}.tar.gz" -C /stage/server --strip-components=1 && \
