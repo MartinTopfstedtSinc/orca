@@ -12,11 +12,6 @@ FROM scratch AS node-runtime-cache
 
 FROM ${NODE_BUILD_IMAGE} AS build
 
-# Behind a TLS-inspecting proxy, pass its root CA: --secret id=extra-ca,src=<pem>. Only this stage sees it.
-RUN --mount=type=secret,id=extra-ca,required=false \
-    if [ -s /run/secrets/extra-ca ]; then \
-      cp /run/secrets/extra-ca /usr/local/share/ca-certificates/extra-ca.crt && update-ca-certificates; \
-    fi
 ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt \
     NODE_USE_ENV_PROXY=1 \
     ELECTRON_SKIP_BINARY_DOWNLOAD=1 \
@@ -43,8 +38,14 @@ COPY mobile/packages/expo-two-way-audio/package.json ./mobile/packages/expo-two-
 # Retries ride out flaky proxies; the store cache keeps finished downloads between attempts and builds.
 # Both installs skip lifecycle scripts: the root one always (bun's is rebuilt explicitly, as before),
 # mobile's because its postinstall is a source build that needs the full tree, which lands in the
-# copy below. The skipped mobile lifecycle runs in the reconcile layer, where the tree exists.
-RUN --mount=type=cache,target=/root/.cache/pnpm-store \
+# copy below. The skipped mobile lifecycle runs in the post-source layer, where the tree exists.
+# Behind a TLS-inspecting proxy, pass its root CA: --secret id=extra-ca,src=<pem>. Only this stage
+# sees it, and it must be in place before the first download, so it is the first step of this RUN.
+RUN --mount=type=secret,id=extra-ca,required=false \
+    --mount=type=cache,target=/root/.cache/pnpm-store \
+    if [ -s /run/secrets/extra-ca ]; then \
+      cp /run/secrets/extra-ca /usr/local/share/ca-certificates/extra-ca.crt && update-ca-certificates; \
+    fi && \
     corepack enable && pnpm --version && \
     for attempt in 1 2 3 4 5; do \
       pnpm install --frozen-lockfile --ignore-scripts --store-dir /root/.cache/pnpm-store && break; \
@@ -58,11 +59,19 @@ RUN --mount=type=cache,target=/root/.cache/pnpm-store \
 # Full source; changes here (and only here) invalidate the build layers below.
 # Leaving the image recipes out keeps edits to them from invalidating the build cache.
 COPY --exclude=config/docker . .
-# Reconcile install: a no-op (store-cached) when the list above is current; self-heals a new
-# workspace member or patch it missed. The rest is merged into this layer as before: on the Che
-# build pod the only usable storage driver is vfs, where every layer commit re-copies the whole
-# tree, so each saved layer is several GB of I/O. Nothing here changes what runs, in what order.
+# The build pins Orca's skills to this commit; pass --build-arg ORCA_SOURCE_COMMIT=$(git rev-parse HEAD).
+ARG ORCA_SOURCE_COMMIT
+ENV ORCA_SOURCE_COMMIT=${ORCA_SOURCE_COMMIT}
+# Everything after the source copy is one layer: on the Che build pod the only usable storage
+# driver is vfs, where every layer commit re-copies the whole tree (several GB each), and the
+# pod's 99G persistent volume must also survive the base images and the Che stage. Nothing here
+# changes what runs, in what order. The reconcile install is a no-op (store-cached) when the
+# list above is current and self-heals a new workspace member or patch it missed; mobile's
+# skipped lifecycle (its postinstall is a source build) runs here, where the tree exists.
+# A checkout made under a strict umask keeps owner-only files; the runtime user must read them all.
 RUN --mount=type=cache,target=/root/.cache/pnpm-store \
+    --mount=type=cache,target=/root/.cache/orca-node-runtime \
+    --mount=type=bind,from=node-runtime-cache,target=/node-runtime-seed \
     for attempt in 1 2 3 4 5; do \
       pnpm install --frozen-lockfile --ignore-scripts --store-dir /root/.cache/pnpm-store && break; \
       [ "$attempt" = 5 ] && exit 1; sleep 15; \
@@ -75,12 +84,7 @@ RUN --mount=type=cache,target=/root/.cache/pnpm-store \
     done) && \
     (cd mobile && pnpm rebuild) && \
     (cd mobile && pnpm run postinstall) && \
-    pnpm run build:mobile-web
-# The build pins Orca's skills to this commit; pass --build-arg ORCA_SOURCE_COMMIT=$(git rev-parse HEAD).
-ARG ORCA_SOURCE_COMMIT
-ENV ORCA_SOURCE_COMMIT=${ORCA_SOURCE_COMMIT}
-RUN --mount=type=cache,target=/root/.cache/orca-node-runtime \
-    --mount=type=bind,from=node-runtime-cache,target=/node-runtime-seed \
+    pnpm run build:mobile-web && \
     export ORCA_NODE_RUNTIME_CACHE_DIR=/root/.cache/orca-node-runtime && \
     cp -a /node-runtime-seed/. "$ORCA_NODE_RUNTIME_CACHE_DIR/" && \
     case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac && \
@@ -94,9 +98,8 @@ RUN --mount=type=cache,target=/root/.cache/orca-node-runtime \
       [ "$attempt" = 5 ] && exit 1; sleep 15; \
     done && \
     mkdir -p /stage/server && \
-    tar -xzf "out/orca-server/orca-server-linux-${arch}.tar.gz" -C /stage/server --strip-components=1
-# A checkout made under a strict umask keeps owner-only files; the runtime user must read them all.
-RUN pnpm run build:web && cp -r out/web /stage/web && cp -r skills /stage/skills && \
+    tar -xzf "out/orca-server/orca-server-linux-${arch}.tar.gz" -C /stage/server --strip-components=1 && \
+    pnpm run build:web && cp -r out/web /stage/web && cp -r skills /stage/skills && \
     chmod -R a+rX /stage
 
 FROM ${NODE_RUNTIME_IMAGE}
