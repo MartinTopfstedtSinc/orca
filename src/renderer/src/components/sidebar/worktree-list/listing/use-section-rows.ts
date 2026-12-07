@@ -47,6 +47,7 @@ import {
 import { hasAgentEnvironments, hideAgentPrimaryWorktrees } from './agent-primary-workspaces'
 import { selectEphemeralVmHostLifecycles } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 
+const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const EMPTY_WORKSPACE_STATUSES: SectionRowsArgs['workspaceStatuses'] = []
 
 function createSidebarHostOptionsSelector() {
@@ -108,7 +109,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   )
   const lineageParentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
   const workspaceHostOrder = useAppStore((s) => s.workspaceHostOrder)
-  const { setWorkspaceHostOrder } = useAppStore.getState()
+  const { setWorkspaceHostOrder } = getAppStoreState()
 
   // Why: manual header order is bound to state.repos; Recent/Smart derive order from the sorted worktree stream.
   const allRepoIds = useMemo(() => repos.map((r) => r.id), [repos])
