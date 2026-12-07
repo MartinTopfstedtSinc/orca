@@ -26,23 +26,24 @@ ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt \
 WORKDIR /src
 # Leaving the image recipes out keeps edits to them from invalidating the build cache.
 COPY --exclude=config/docker . .
-RUN corepack enable && pnpm --version
-
+# These steps are deliberately merged into few layers: on the Che build pod the only usable
+# storage driver is vfs, where every layer commit re-copies the whole tree, so each saved
+# layer is several GB of I/O. Nothing here changes what runs, in what order.
 # Same order as .github/workflows/orca-server-artifact.yml: deps, mobile bundle, template slot, tarball.
 # Retries ride out flaky proxies; the store cache keeps finished downloads between attempts and builds.
 RUN --mount=type=cache,target=/root/.cache/pnpm-store \
+    corepack enable && pnpm --version && \
     for attempt in 1 2 3 4 5; do \
       pnpm install --frozen-lockfile --ignore-scripts --store-dir /root/.cache/pnpm-store && break; \
       [ "$attempt" = 5 ] && exit 1; sleep 15; \
     done && \
     if [ -d node_modules/bun ]; then pnpm rebuild bun; fi && \
-    pnpm run build:packages
-RUN --mount=type=cache,target=/root/.cache/pnpm-store \
-    cd mobile && for attempt in 1 2 3 4 5; do \
+    pnpm run build:packages && \
+    (cd mobile && for attempt in 1 2 3 4 5; do \
       pnpm install --frozen-lockfile --store-dir /root/.cache/pnpm-store && break; \
       [ "$attempt" = 5 ] && exit 1; sleep 15; \
-    done
-RUN pnpm run build:mobile-web
+    done) && \
+    pnpm run build:mobile-web
 # The build pins Orca's skills to this commit; pass --build-arg ORCA_SOURCE_COMMIT=$(git rev-parse HEAD).
 ARG ORCA_SOURCE_COMMIT
 ENV ORCA_SOURCE_COMMIT=${ORCA_SOURCE_COMMIT}
@@ -54,12 +55,7 @@ RUN --mount=type=cache,target=/root/.cache/orca-node-runtime \
     for attempt in 1 2 3 4 5; do \
       pnpm build:orcad-template --targets "linux-${arch}-glibc" && break; \
       [ "$attempt" = 5 ] && exit 1; sleep 15; \
-    done
-RUN --mount=type=cache,target=/root/.cache/orca-node-runtime \
-    --mount=type=bind,from=node-runtime-cache,target=/node-runtime-seed \
-    export ORCA_NODE_RUNTIME_CACHE_DIR=/root/.cache/orca-node-runtime && \
-    cp -a /node-runtime-seed/. "$ORCA_NODE_RUNTIME_CACHE_DIR/" && \
-    case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac && \
+    done && \
     for attempt in 1 2 3 4 5; do \
       node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
         --template out/orcad-template --target "linux-${arch}-glibc" --out-dir out/orca-server && break; \
