@@ -34,6 +34,7 @@ export const AZURE_DEVOPS_BOARDS_METHODS = [
   defineMethod({
     name: 'azureDevOpsBoards.isAuthenticated',
     permission: 'workspace',
+    share: 'not-shared',
     params: AzureDevOpsBoardsRepo,
     handler: async (params, { runtime }) =>
       service.isAuthenticated(registeredRepoArgs(runtime.listRepos(), params))
@@ -41,6 +42,7 @@ export const AZURE_DEVOPS_BOARDS_METHODS = [
   defineMethod({
     name: 'azureDevOpsBoards.listTeams',
     permission: 'workspace',
+    share: 'not-shared',
     params: AzureDevOpsBoardsRepo,
     handler: async (params, { runtime }) =>
       service.listTeams(registeredRepoArgs(runtime.listRepos(), params))
@@ -48,6 +50,7 @@ export const AZURE_DEVOPS_BOARDS_METHODS = [
   defineMethod({
     name: 'azureDevOpsBoards.getConfiguration',
     permission: 'workspace',
+    share: 'not-shared',
     params: AzureDevOpsBoardsTeam,
     handler: async (params, { runtime }) =>
       service.getConfiguration(registeredRepoArgs(runtime.listRepos(), params))
@@ -55,6 +58,7 @@ export const AZURE_DEVOPS_BOARDS_METHODS = [
   defineMethod({
     name: 'azureDevOpsBoards.loadBacklog',
     permission: 'workspace',
+    share: 'not-shared',
     params: AzureDevOpsBoardsBacklog,
     handler: async (params, { runtime }) =>
       service.loadBacklog(registeredRepoArgs(runtime.listRepos(), params))
@@ -62,6 +66,7 @@ export const AZURE_DEVOPS_BOARDS_METHODS = [
   defineMethod({
     name: 'azureDevOpsBoards.loadBoard',
     permission: 'workspace',
+    share: 'not-shared',
     params: AzureDevOpsBoardsBoard,
     handler: async (params, { runtime }) =>
       service.loadBoard(registeredRepoArgs(runtime.listRepos(), params))
@@ -69,6 +74,7 @@ export const AZURE_DEVOPS_BOARDS_METHODS = [
   defineMethod({
     name: 'azureDevOpsBoards.loadAssignedWorkItems',
     permission: 'workspace',
+    share: 'not-shared',
     params: AzureDevOpsBoardsRepo,
     handler: async (params, { runtime }) =>
       service.loadAssignedWorkItems(registeredRepoArgs(runtime.listRepos(), params))
@@ -76,6 +82,7 @@ export const AZURE_DEVOPS_BOARDS_METHODS = [
   defineMethod({
     name: 'azureDevOpsBoards.loadTeamWorkItems',
     permission: 'workspace',
+    share: 'not-shared',
     params: AzureDevOpsBoardsTeam,
     handler: async (params, { runtime }) =>
       service.loadTeamWorkItems(registeredRepoArgs(runtime.listRepos(), params))
@@ -83,6 +90,7 @@ export const AZURE_DEVOPS_BOARDS_METHODS = [
   defineMethod({
     name: 'azureDevOpsBoards.getWorkItem',
     permission: 'workspace',
+    share: 'not-shared',
     params: AzureDevOpsBoardsWorkItem,
     handler: async (params, { runtime }) =>
       service.getWorkItem(registeredRepoArgs(runtime.listRepos(), params))

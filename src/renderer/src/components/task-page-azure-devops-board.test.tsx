@@ -33,6 +33,12 @@ function stubBoardLayout(): void {
   ) {
     return heightOf(this)
   })
+  // The virtualizer sizes the viewport from the scroller's clientHeight.
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    return heightOf(this)
+  })
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     return new DOMRect(0, 0, 240, heightOf(this))
   })

@@ -40,6 +40,7 @@ export const WORKSPACE_PORT_METHODS = [
   defineMethod({
     name: 'workspacePorts.publicUrl',
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkspacePortPublicUrlParams,
     handler: async (params) => {
       const url = await getChePortPublicUrls()?.publicUrl(params.port, params.path, {

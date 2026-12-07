@@ -42,6 +42,7 @@ export const CHE_WORKSPACE_METHODS = [
   defineMethod({
     name: 'cheWorkspace.listRecipes',
     permission: 'workspace',
+    share: 'not-shared',
     params: RepoIdParams,
     handler: async ({ repoId }, { runtime }) => {
       const repo = runtime.listRepos().find((entry) => entry.id === repoId)
@@ -61,6 +62,7 @@ export const CHE_WORKSPACE_METHODS = [
   defineMethod({
     name: 'cheWorkspace.environments',
     permission: 'host-admin',
+    share: 'not-shared',
     params: null,
     handler: async () => {
       const ids = new Set(
@@ -74,12 +76,14 @@ export const CHE_WORKSPACE_METHODS = [
   defineMethod({
     name: 'cheWorkspace.listRuntimes',
     permission: 'host-admin',
+    share: 'not-shared',
     params: null,
     handler: () => records().filter((row) => row.status !== 'cleaned')
   }),
   defineMethod({
     name: 'cheWorkspace.provision',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ProvisionParams,
     handler: (args, { runtime, signal }) =>
       provisionCheWorkspace(
@@ -91,12 +95,14 @@ export const CHE_WORKSPACE_METHODS = [
   defineMethod({
     name: 'cheWorkspace.cancelProvision',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ProvisionIdParams,
     handler: ({ provisionId }) => ({ cancelled: cancelCheProvision(provisionId) })
   }),
   defineMethod({
     name: 'cheWorkspace.attachWorkspace',
     permission: 'host-admin',
+    share: 'not-shared',
     params: AttachWorkspaceParams,
     handler: ({ runtimeId, workspaceId }) => {
       find(runtimeId)
@@ -106,12 +112,14 @@ export const CHE_WORKSPACE_METHODS = [
   defineMethod({
     name: 'cheWorkspace.cleanup',
     permission: 'host-admin',
+    share: 'not-shared',
     params: RuntimeId,
     handler: ({ runtimeId }) => exclusive(runtimeId, () => cleanup(find(runtimeId)))
   }),
   defineMethod({
     name: 'cheWorkspace.suspendWorkspace',
     permission: 'host-admin',
+    share: 'not-shared',
     params: WorkspaceId,
     handler: async ({ workspaceId }, { signal }) => {
       const row = records().find(
@@ -129,6 +137,7 @@ export const CHE_WORKSPACE_METHODS = [
   defineMethod({
     name: 'cheWorkspace.resumeWorkspace',
     permission: 'host-admin',
+    share: 'not-shared',
     params: WorkspaceId,
     handler: async ({ workspaceId }, { signal }) => {
       const row = records().find(

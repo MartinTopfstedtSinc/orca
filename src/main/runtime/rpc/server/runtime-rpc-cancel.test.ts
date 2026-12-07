@@ -21,6 +21,7 @@ const METHODS = [
   defineStreamingMethod({
     name: 'test.watch',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: (_params, { signal, requestId }, emit) =>
       new Promise<void>((resolve) => {
