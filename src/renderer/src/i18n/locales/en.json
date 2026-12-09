@@ -15542,7 +15542,6 @@
           "selectConfigGroup": "Select all hosts from ~/.ssh/config"
         },
         "serverList": {
-          "agentEnvironments": "Agent environments",
           "addTitle": "Add server",
           "installNoHosts": "No SSH hosts without an Orca server.",
           "installHostHelp": "Only hosts without an Orca server.",

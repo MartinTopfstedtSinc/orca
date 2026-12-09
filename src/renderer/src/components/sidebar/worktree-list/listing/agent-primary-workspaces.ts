@@ -32,10 +32,3 @@ export function hideAgentPrimaryWorktrees<
     return !worktree.isMainWorktree || !agentHosts.has(host) || !hostsWithWorktrees.has(host)
   })
 }
-
-// Agent environments group the sidebar by host so each environment is its own section.
-export function hasAgentEnvironments(
-  environments: readonly Pick<PublicKnownRuntimeEnvironment, 'source'>[]
-): boolean {
-  return environments.some((env) => env.source === 'ephemeral-vm')
-}
