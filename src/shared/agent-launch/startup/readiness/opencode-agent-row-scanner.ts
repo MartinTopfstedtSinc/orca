@@ -2,17 +2,22 @@ import { createTerminalEscapeScanner } from '../../../terminal/protocol/escape/t
 
 /** OpenCode drops Enter until its agent/model row loads. Detect · above bottom-left ╹ via alternate-screen cursor coordinates,
  * never names/colors: footer/tab separators are unrelated. OpenCode 2 paints corner before row; v1 paints row before corner within one synchronized frame.
- * Require row plus shown box cursor while bracketed paste is enabled. Leaving alternate screen/disabling paste revokes readiness. */
+ * Require row plus shown box cursor while bracketed paste is enabled. Leaving alternate screen/disabling paste revokes readiness.
+ * OpenCode 2 paints the row before its server's config arrives: 'No provider selected', then possibly a built-in default
+ * such as Big Pickle, then the configured model. A submit before that opens its provider dialog or runs the default model,
+ * and no row text tells the configured model apart, so a corner-first row is ready only after a bounded hold. */
 
 const AGENT_ROW_SEPARATOR = '\u00b7'
 const BOX_BOTTOM_LEFT = '\u2579'
 // Narrow panes and transparent themes omit the row; retain the earlier box signal after a grace.
 export const OPENCODE_AGENT_ROW_GRACE_MS = 5_000
+// OpenCode 2.4-2.5 show the configured model 0.5-1.1 s after the first row, cold or warm.
+export const OPENCODE_PROVIDER_HOLD_MS = 3_000
 
 export type OpenCodeAgentRowScan = {
   /** The row exists and the box's cursor is shown: Enter will be taken. */
   ready: boolean
-  /** Box shown, no row yet: ready after this many ms unless the row comes first; null withdraws. */
+  /** Ready after this many ms unless the row comes first; for a held OpenCode 2 row, the hold. Null withdraws. */
   readyAfterMs: number | null
 }
 
@@ -29,12 +34,15 @@ export function createOpenCodeAgentRowScanner(): {
   let rowPainted = false
   // Separator rows seen in the open synchronized frame, for OpenCode 1's row-before-corner order.
   let framePendingRows = new Set<number>()
+  // A corner-first (OpenCode 2) row; 'started' marks the chunk whose result withdraws the box grace.
+  let hold: 'none' | 'started' | 'holding' = 'none'
 
   const resetLayout = (): void => {
     row = null
     boxBottomRow = null
     rowPainted = false
     framePendingRows = new Set()
+    hold = 'none'
   }
 
   const onPrivateMode = (mode: string, set: boolean): void => {
@@ -79,6 +87,9 @@ export function createOpenCodeAgentRowScanner(): {
         row += 1
       } else if (char === AGENT_ROW_SEPARATOR) {
         if (boxBottomRow === row + 1) {
+          if (!rowPainted) {
+            hold = 'started'
+          }
           rowPainted = true
         } else {
           framePendingRows.add(row)
@@ -98,9 +109,19 @@ export function createOpenCodeAgentRowScanner(): {
       scanner.observe(data)
       // Leaving the alternate screen clears rowPainted, so it only holds while OpenCode is drawn.
       const graceApplies = boxCursorShown && !rowPainted && (altScreen || !leftAltScreen)
+      const held = rowPainted && hold !== 'none'
+      // The chunk that starts the hold withdraws the box grace, so the hold's timer starts after it.
+      const startsHold = held && hold === 'started'
+      if (startsHold) {
+        hold = 'holding'
+      }
       return {
-        ready: rowPainted && boxCursorShown,
-        readyAfterMs: graceApplies ? OPENCODE_AGENT_ROW_GRACE_MS : null
+        ready: rowPainted && boxCursorShown && !held,
+        readyAfterMs: graceApplies
+          ? OPENCODE_AGENT_ROW_GRACE_MS
+          : held && boxCursorShown && !startsHold
+            ? OPENCODE_PROVIDER_HOLD_MS
+            : null
       }
     }
   }

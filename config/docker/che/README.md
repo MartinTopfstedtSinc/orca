@@ -67,12 +67,13 @@ agents, so it gets `ORCA_AGENT_CPU_LIMIT` (default `4`) and `ORCA_AGENT_MEMORY_L
 
 Before orcad reports ready, the entrypoint of an agent workspace:
 
-- installs `claude` (`@anthropic-ai/claude-code`) and `opencode` (`opencode-ai`) with npm into
-  `~/.local` when the image lacks them;
+- installs `claude` (`@anthropic-ai/claude-code`) when the image lacks it, and OpenCode 2
+  (`@opencode/cli`, the package `opencode.ai/v2/install` downloads; it provides `opencode` and
+  `opencode2`) unless `opencode` on PATH already is 2.x, with npm into `~/.local`;
 - copies files from `/etc/orca-agent-config/opencode` to `~/.config/opencode` and from
   `/etc/orca-agent-config/claude` to `~/.claude`, keeping files already there;
-- installs the plugin package OpenCode needs for Orca's status plugin, which OpenCode itself
-  takes minutes to fetch through the proxy before it shows its first screen;
+- for an OpenCode 1.x the image brings, installs the plugin package it needs for Orca's status
+  plugin, which it otherwise takes minutes to fetch through the proxy before its first screen;
 - answers the screens Claude shows before its prompt: first run, the bypass-permissions warning
   and the project's `.mcp.json` servers;
 - exports `CLAUDE_CODE_OAUTH_TOKEN` from the file of that name in `/etc/orca-agent-secrets/claude`
