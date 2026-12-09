@@ -174,7 +174,7 @@ export function computeRenderedSidebarRows(
   )
   if (agentEnvironments) {
     // Agent environments get their own host sections even in the default scope.
-    return addHostSectionRows({
+    const sectionRows = addHostSectionRows({
       rows: plan.render(state.collapsedGroups),
       hostOptions,
       workspaceHostScope: state.workspaceHostScope,
@@ -186,9 +186,10 @@ export function computeRenderedSidebarRows(
       preferProjectGrouping: false,
       getProjectGroupHostIds: plan.getProjectGroupHostIds
     })
+    return sectionRows
   }
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
-  return renderSidebarFeedRows(
+  const feedRows = renderSidebarFeedRows(
     { plan, hostScoped: true, orderedHostOptions: hostOptions },
     {
       workspaceHostScope: state.workspaceHostScope,
@@ -198,6 +199,7 @@ export function computeRenderedSidebarRows(
     },
     state.collapsedGroups
   ).sectionRows
+  return feedRows
 }
 
 export function computeRenderedSidebarWorktreeOrder(

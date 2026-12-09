@@ -308,8 +308,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
           )
         },
         onIdleSweepTick: (() => {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService is the concrete subclass of OrcaRuntimeWithGetWorktreePs.
           const sweep = createDailyQuietBotChatSweep(
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService is the concrete subclass of OrcaRuntimeWithGetWorktreePs.
             this as unknown as OrcaRuntimeService,
             QUIET_BOT_CHAT_SWEEP_INTERVAL_MS,
             Date.now()
