@@ -2,7 +2,12 @@ import { translate } from '@/i18n/i18n'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type { KnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
-import { cheEnvironments, setCheEnvironments } from '../../runtime/client/web-che-environments'
+import {
+  cheEnvironments,
+  relayThroughController,
+  setCheEnvironments
+} from '../../runtime/client/web-che-environments'
+import { getPreferredWebRuntimeConnection } from '../../pairing/web-runtime-environment'
 import {
   assertActiveEnvironment,
   closeCheRuntimeClients,
@@ -15,18 +20,21 @@ import { noopUnsubscribe } from '../web-storage'
 type EphemeralVmApi = PreloadApi['ephemeralVm']
 
 export async function refreshCheEnvironments(): Promise<KnownRuntimeEnvironment[]> {
-  const controller = requireActiveEnvironment().id
-  const environments = await callRuntimeResult<KnownRuntimeEnvironment[]>(
-    'cheWorkspace.environments'
-  )
+  const active = requireActiveEnvironment()
+  const controller = active.id
+  const listed = await callRuntimeResult<KnownRuntimeEnvironment[]>('cheWorkspace.environments')
   assertActiveEnvironment(controller)
-  if (!Array.isArray(environments)) {
+  if (!Array.isArray(listed)) {
     throw new Error('Invalid Che runtime environment response.')
   }
-  const listed = new Set(environments.map((environment) => environment.id))
+  const controllerEndpoint = getPreferredWebRuntimeConnection(active).endpoint
+  const environments = listed.map((environment) =>
+    relayThroughController(environment, controllerEndpoint)
+  )
+  const ids = new Set(environments.map((environment) => environment.id))
   // Why: a removed environment's client would otherwise keep its socket open and reconnecting.
   for (const id of cheEnvironments.keys()) {
-    if (!listed.has(id)) {
+    if (!ids.has(id)) {
       closeCheRuntimeClients(id)
     }
   }

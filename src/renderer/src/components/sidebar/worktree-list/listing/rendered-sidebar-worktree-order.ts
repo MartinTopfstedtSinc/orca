@@ -29,10 +29,7 @@ import { getProjectHostSetupProjectionFromState } from '@/store/projects/project
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 import { getPinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
-import {
-  addHostSectionRows,
-  type HostSectionRow
-} from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { renderSidebarFeedRows } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
 import { orderHostSectionOptions } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
 import { buildSidebarHostOptions } from '../controls/sidebar-host-options'
@@ -49,7 +46,7 @@ import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/side
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
-import { hasAgentEnvironments, hideAgentPrimaryWorktrees } from './agent-primary-workspaces'
+import { hideAgentPrimaryWorktrees } from './agent-primary-workspaces'
 
 /** Replay grouping, pins and collapse for unmounted-list shortcut order without reversing the visible-worktrees dependency. */
 export function computeRenderedSidebarWorktrees(
@@ -152,54 +149,36 @@ export function computeRenderedSidebarRows(
   })
 
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
-  const agentEnvironments = hasAgentEnvironments(state.runtimeEnvironments)
   const hostScoped =
-    agentEnvironments ||
-    state.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
-    state.visibleWorkspaceHostIds != null
-  if (!hostScoped) {
-    return plan.render(state.collapsedGroups)
-  }
-  const hostOptions = orderHostSectionOptions(
-    buildSidebarHostOptions({
-      repos: state.repos,
-      sshTargetLabels: state.sshTargetLabels,
-      sshConnectionStates: state.sshConnectionStates,
-      settings: state.settings,
-      runtimeEnvironments: state.runtimeEnvironments,
-      runtimeStatusByEnvironmentId: statuses,
-      hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
-    }),
-    state.workspaceHostOrder
-  )
-  if (agentEnvironments) {
-    // Agent environments get their own host sections even in the default scope.
-    const sectionRows = addHostSectionRows({
-      rows: plan.render(state.collapsedGroups),
-      hostOptions,
-      workspaceHostScope: state.workspaceHostScope,
-      visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
-      defaultHostId,
-      localHostLabel: getLocalExecutionHostLabel(),
-      collapsedHostKeys: state.collapsedGroups,
-      forceCollapseHosts: false,
-      preferProjectGrouping: false,
-      getProjectGroupHostIds: plan.getProjectGroupHostIds
-    })
-    return sectionRows
-  }
+    state.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE || state.visibleWorkspaceHostIds != null
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
-  const feedRows = renderSidebarFeedRows(
-    { plan, hostScoped: true, orderedHostOptions: hostOptions },
-    {
-      workspaceHostScope: state.workspaceHostScope,
-      visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
-      defaultHostId,
-      localHostLabel: getLocalExecutionHostLabel()
-    },
-    state.collapsedGroups
-  ).sectionRows
-  return feedRows
+  return hostScoped
+    ? renderSidebarFeedRows(
+        {
+          plan,
+          hostScoped,
+          orderedHostOptions: orderHostSectionOptions(
+            buildSidebarHostOptions({
+              repos: state.repos,
+              sshTargetLabels: state.sshTargetLabels,
+              sshConnectionStates: state.sshConnectionStates,
+              settings: state.settings,
+              runtimeEnvironments: state.runtimeEnvironments,
+              runtimeStatusByEnvironmentId: statuses,
+              hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
+            }),
+            state.workspaceHostOrder
+          )
+        },
+        {
+          workspaceHostScope: state.workspaceHostScope,
+          visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
+          defaultHostId,
+          localHostLabel: getLocalExecutionHostLabel()
+        },
+        state.collapsedGroups
+      ).sectionRows
+    : plan.render(state.collapsedGroups)
 }
 
 export function computeRenderedSidebarWorktreeOrder(

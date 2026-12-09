@@ -1,9 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import {
-  listEnvironments,
-  updateEnvironmentFromPairingCode
-} from '../../shared/remote-runtime/host-store/runtime-environment-store'
+import { updateEnvironmentFromPairingCode } from '../../shared/remote-runtime/host-store/runtime-environment-store'
+import { listAgentEnvironments } from './che-agent-environments'
 import { defineMethod } from '../runtime/rpc/core'
 import { logUnavailable, probe } from './che-workspace-probe'
 import { cancelCheProvision, provisionCheWorkspace } from './che-workspace-provision'
@@ -64,14 +62,7 @@ export const CHE_WORKSPACE_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: null,
-    handler: async () => {
-      const ids = new Set(
-        records()
-          .filter((row) => row.status !== 'cleaned')
-          .map((row) => row.runtimeEnvironmentId)
-      )
-      return (await listEnvironments(dataPath())).filter((env) => ids.has(env.id))
-    }
+    handler: () => listAgentEnvironments()
   }),
   defineMethod({
     name: 'cheWorkspace.listRuntimes',

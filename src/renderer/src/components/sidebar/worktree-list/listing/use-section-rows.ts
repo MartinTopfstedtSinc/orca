@@ -44,7 +44,7 @@ import {
   selectPendingWorktreeCreationKeys,
   toPendingCreationRefs
 } from './pending-worktree-creation-keys'
-import { hasAgentEnvironments, hideAgentPrimaryWorktrees } from './agent-primary-workspaces'
+import { hideAgentPrimaryWorktrees } from './agent-primary-workspaces'
 import { selectEphemeralVmHostLifecycles } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
@@ -272,8 +272,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       collapsedHostKeys: effectiveCollapsedGroups,
       forceCollapseHosts: hostDragActive,
       // Why: projects/workspaces are the primary sidebar object; host sections are only an explicit host-filter view.
-      // Agent environments get their own collapsible host sections.
-      preferProjectGrouping: !hasAgentEnvironments(runtimeEnvironments),
+      preferProjectGrouping: true,
       getProjectGroupHostIds: rowPlan.getProjectGroupHostIds
     })
     return hostScopedGroups
@@ -291,7 +290,6 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     hostDragActive,
     hostScopedGroups,
     orderedHostOptions,
-    runtimeEnvironments,
     rowPlan.getProjectGroupHostIds,
     rows
   ])
