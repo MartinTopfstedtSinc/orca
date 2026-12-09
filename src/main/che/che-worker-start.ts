@@ -5,13 +5,14 @@ import { AGENT_WORKSPACE_SERVER } from '../../shared/che/agent-workspace-target'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
 import type { WorkerStartInput } from '../runtime/rpc/methods/orchestration/worker/start/worker-start-input'
+import { answeredWorktreeId } from '../runtime/orchestration/federation/remote-owned/remote-owned-answers'
 import { provisionCheWorkspace } from './che-workspace-provision'
 import { cleanup, exclusive, find, update } from './che-workspace-records'
 
 type Runtime = Pick<OrcaRuntimeService, 'listRepos' | 'getOrchestrationDb'>
 type Repo = ReturnType<OrcaRuntimeService['listRepos']>[number]
 
-// Che clones the project as the DevWorkspace's `source` project; its Orca registers that checkout.
+// The agent workspace's runtime clones the project to /projects/source and registers it.
 const AGENT_WORKSPACE_REPO = 'path:/projects/source'
 
 /** This Orca's one project `--repo` names, by `id:`, `path:` or `name:`, or by any of them bare. */
@@ -91,13 +92,15 @@ export async function placeOnAgentWorkspace<T>(
     await removeWorkspace().catch(() => undefined)
     throw error
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: T is the caller's start receipt; worker-start receipts carry optional state and dispatchId, and both reads are guarded.
-  const placed = receipt as { state?: string; dispatchId?: string } | null
-  if (placed?.state === 'ready' && placed.dispatchId) {
-    // The worker's workspace owns the environment: removing it in Orca removes the DevWorkspace.
-    const workspaceId = runtime
-      .getOrchestrationDb()
-      .getFederatedDispatch(placed.dispatchId)?.remote_worktree_id
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: T is the caller's start receipt; worker-start receipts carry optional state, dispatchId and workspace, and every read is guarded.
+  const placed = receipt as { state?: string; dispatchId?: string; workspace?: unknown } | null
+  if (placed?.dispatchId && placed.state !== 'failed') {
+    // A worker runs there, ready or still starting. Its workspace owns the environment:
+    // removing it in Orca removes the DevWorkspace.
+    const workspaceId =
+      runtime.getOrchestrationDb().getFederatedDispatch(placed.dispatchId)?.remote_worktree_id ??
+      answeredWorktreeId(receipt) ??
+      (typeof placed.workspace === 'string' ? placed.workspace : null)
     if (workspaceId) {
       update(runtimeId, { workspaceId })
     }

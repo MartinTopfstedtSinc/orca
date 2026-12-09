@@ -3,6 +3,7 @@ import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../../shared/o
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationEntryCaller } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext, RpcMethod, RpcRequest } from '../core'
+import { isAgentWorkspaceStart } from '../../../../shared/che/agent-workspace-target'
 import type {
   DurableMutationInvocation,
   OrchestrationMutationExecutor
@@ -58,12 +59,18 @@ export class OrchestrationDispatchRouting {
     if (!access || access.kind === 'localOnly' || context.orchestrationCaller?.kind === 'peer') {
       return { handled: false }
     }
-    const { routeRemoteOwnedCall } =
-      await import('../../orchestration/federation/remote-owned/remote-owned-route')
-    return routeRemoteOwnedCall(this.runtime, method, request, params, {
+    const ctx = {
       ...context,
       orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
-    })
+    }
+    if (isAgentWorkspaceStart(request.method, params)) {
+      // Che: create the agent workspace first, then route the start to it as `--on <server>`.
+      const { routeAgentWorkspaceStart } = await import('../../../che/che-worker-route')
+      return routeAgentWorkspaceStart(this.runtime, request, access, params, ctx)
+    }
+    const { routeRemoteOwnedCall } =
+      await import('../../orchestration/federation/remote-owned/remote-owned-route')
+    return routeRemoteOwnedCall(this.runtime, method, request, params, ctx)
   }
 
   async runWithMutationReceipt(

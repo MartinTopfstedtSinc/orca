@@ -33,7 +33,7 @@ export function configuration(env = process.env) {
     namespace,
     labels: { [CONTROLLER_NAMESPACE]: source, [CONTROLLER]: controller },
     runtimeClass: env.ORCA_AGENT_RUNTIME_CLASS || '',
-    timeoutMs: 300_000,
+    timeoutMs: 900_000,
     template
   }
 }
@@ -116,7 +116,8 @@ export class KubernetesClient {
     for (const command of [
       'node',
       '-e',
-      'process.stdout.write(require("fs").readFileSync("/projects/.che-orca/ready.jsonl","utf8"))'
+      // A runtime that clones its project reports ready only once Orca has registered it.
+      'const fs=require("fs"),d="/projects/.che-orca/";if(!process.env.ORCA_AGENT_SOURCE||fs.existsSync(d+"projects-registered"))process.stdout.write(fs.readFileSync(d+"ready.jsonl","utf8"))'
     ]) {
       query.append('command', command)
     }
@@ -344,8 +345,13 @@ export class DevWorkspaceProvider {
         component.container.image = 'quay.io/devfile/universal-developer-image:latest'
         component.container.mountSources = true
         component.container.env = [
-          ...(component.container.env ?? []).filter((env) => env.name !== 'ORCA_PAIRING_ADDRESS'),
-          { name: 'ORCA_PAIRING_ADDRESS', value: this.address(resource) }
+          ...(component.container.env ?? []).filter(
+            (env) => env.name !== 'ORCA_PAIRING_ADDRESS' && env.name !== 'ORCA_AGENT_SOURCE'
+          ),
+          { name: 'ORCA_PAIRING_ADDRESS', value: this.address(resource) },
+          // The runtime clones it itself: Che's project-clone init container counts against the
+          // DevWorkspace Operator's five-minute start timeout, which a large history outlasts.
+          { name: 'ORCA_AGENT_SOURCE', value: repoUrl }
         ]
       }
       // The Service above is the only way in.
@@ -360,7 +366,8 @@ export class DevWorkspaceProvider {
         ? { 'controller.devfile.io/runtime-class': this.config.runtimeClass }
         : {})
     }
-    template.projects = [{ name: 'source', git: { remotes: { origin: repoUrl } } }]
+    delete template.projects
+    delete template.starterProjects
     await this.client.request(
       'POST',
       paths.workspace,

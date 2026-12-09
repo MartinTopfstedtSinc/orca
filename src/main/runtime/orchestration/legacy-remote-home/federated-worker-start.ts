@@ -35,7 +35,8 @@ import {
 import { releaseRetriedWorkerTerminal } from '../../rpc/methods/orchestration/worker/release/retried-worker-terminal-release'
 import { withWorkerStartNext } from '../../rpc/methods/orchestration/receipt-next'
 import { recordReadyFederatedDispatch } from './federated-worker-ready-record'
-import { federatedAttachParent, resolveFederatedChildParent } from './federated-worker-child-parent'
+import { resolveFederatedChildParent } from './federated-worker-child-parent'
+import { buildFederatedAttachStartSend } from './federated-worker-start-attach'
 import { reportFailedWorkerStart } from '../workers/turn-stops/failed-worker-start-report'
 import { dispatchWorkerStarted, prepareWorkerStartCard } from '../workers/launch/worker-start-card'
 import {
@@ -186,40 +187,23 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
         launch = dropped.requestedLaunch
         warning = joinWorkerStartWarnings(dropped.warning, childWarning)
       },
-      send: ({ model, effort }) =>
-        runtime.callOrchestrationWorkerServer(
-          server.environmentId,
-          'orchestration.federationAttachStart',
-          {
-            runId,
-            dispatchId: started.dispatch.id,
-            taskId: taskForRemote.id,
-            taskSpec: taskForRemote.spec,
-            // Carry home dispatch depth so remote workers cannot re-enter as roots when nesting.
-            depth: started.dispatch.depth,
-            protocolVersion: federationProtocolVersion,
-            // A server creates new-child as top-level plus this parent, so older servers parse it too.
-            worktree: createsWorktree ? 'new-top-level' : worktree,
-            ...federatedAttachParent(childParent),
-            name: params.name,
-            repo: params.repo,
-            baseBranch: params.baseBranch,
-            displayName: params.displayName,
-            ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),
-            comment: params.comment,
-            setup: createsWorktree ? params.setup : undefined,
-            setupSource: createsWorktree ? creationSetupSource : undefined,
-            terminal: params.terminal,
-            agent: params.agent,
-            model,
-            effort,
-            timeoutMs: budgets.readinessTimeoutMs,
-            devMode: params.devMode
-          },
-          budgets.attachDeadlineMs,
-          { orchestrationRequestId: orchestrationMutation.requestId },
-          { contractVerified: true, ...pairingFence }
-        )
+      send: buildFederatedAttachStartSend({
+        runtime,
+        server,
+        runId,
+        dispatchId: started.dispatch.id,
+        dispatchDepth: started.dispatch.depth,
+        protocolVersion: federationProtocolVersion,
+        worktree,
+        createsWorktree,
+        childParent,
+        params,
+        creationSetupSource,
+        taskForRemote,
+        attachDeadlineMs: budgets.attachDeadlineMs,
+        readinessTimeoutMs: budgets.readinessTimeoutMs,
+        orchestrationMutation
+      })
     })
     const remote = parseRemoteFederatedWorkerStartReceipt(called.result)
     if (remote.dispatchId !== started.dispatch.id) {
@@ -228,6 +212,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
         'The worker server returned a different Dispatch attachment.'
       )
     }
+    warning = joinWorkerStartWarnings(warning, remote.warning)
     recordWorkerLaunchObservation(db, started.dispatch.id, remote.launch)
     launch = resolveFederatedWorkerLaunchReceipt(
       remote.launch,

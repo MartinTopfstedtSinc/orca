@@ -37,7 +37,7 @@ export async function refreshCheEnvironments(): Promise<KnownRuntimeEnvironment[
 // The browser has no Electron main process, so the controlling orcad runs the lifecycle.
 export function createWebCheWorkspacesApi(): EphemeralVmApi {
   const call = <T>(method: string, args?: unknown) =>
-    callRuntimeResult<T>(`cheWorkspace.${method}`, args, 360_000)
+    callRuntimeResult<T>(`cheWorkspace.${method}`, args, 960_000)
   const lifecycle = async (
     method: 'suspendWorkspace' | 'resumeWorkspace',
     args: { workspaceId: string }

@@ -27,8 +27,8 @@ export class DevWorkspaceProvider {
   allocation(id?: string): Resource
   paths(resource: Resource): Record<string, string>
   create(resource: Resource, repoUrl: string, signal?: AbortSignal): Promise<RecipeResult>
-  routeHost(resource: Resource, signal?: AbortSignal): Promise<string>
-  ready(resource: Resource, host: string, signal?: AbortSignal): Promise<RecipeResult>
+  address(resource: Resource): string
+  ready(resource: Resource, signal?: AbortSignal): Promise<RecipeResult>
   prepare(
     resource: Resource,
     repoUrl: string,
