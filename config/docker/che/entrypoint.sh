@@ -85,11 +85,15 @@ cd "${PROJECTS_ROOT:-/projects}" || exit 1
 AGENT_CONFIG=/etc/orca-agent-config
 AGENT_SECRETS=/etc/orca-agent-secrets/claude
 
-# Installs the agent CLIs the image lacks into ~/.local, which is on PATH.
+# Installs the agent CLIs the image lacks into ~/.local, ahead of the image's tools on PATH.
+# OpenCode 2 is @opencode/cli, the package opencode.ai/v2/install downloads; opencode-ai is 1.x.
 install_agent_clis() {
   local packages=() attempt
   command -v claude >/dev/null || packages+=(@anthropic-ai/claude-code)
-  command -v opencode >/dev/null || packages+=(opencode-ai)
+  case "$(opencode --version 2>/dev/null)" in
+    2.* | v2.* | *" v2."*) ;;
+    *) packages+=(@opencode/cli) ;;
+  esac
   [ "${#packages[@]}" -gt 0 ] || return 0
   if ! command -v npm >/dev/null; then
     echo "Cannot install ${packages[*]}: npm is missing"
@@ -107,11 +111,13 @@ install_agent_clis() {
   return 1
 }
 
-# OpenCode holds its first screen until the plugin package for Orca's status plugin is installed in
-# its config folder, and its own install takes minutes behind the proxy. npm needs seconds.
+# OpenCode 1.x holds its first screen until the plugin package for Orca's status plugin is installed
+# in its config folder, and its own install takes minutes behind the proxy. npm needs seconds.
+# OpenCode 2 installs nothing there.
 install_opencode_plugin_package() {
   local dir="$HOME/.config/opencode" version
   version="$(opencode --version 2>/dev/null)" || return 0
+  [[ "$version" == 1.* ]] || return 0
   mkdir -p "$dir" || return 1
   [ -f "$dir/package.json" ] ||
     printf '{"dependencies":{"@opencode-ai/plugin":"%s"}}\n' "$version" > "$dir/package.json"
@@ -166,6 +172,8 @@ seed_agent_home() {
 }
 
 if [ -n "${ORCA_AGENT_SOURCE:-}" ]; then
+  # Ahead of the image's npm globals, where a template hook may install an older OpenCode.
+  export PATH="$HOME/.local/bin:$PATH"
   load_agent_credentials
   seed_agent_home
   { install_agent_clis && install_opencode_plugin_package; } &
