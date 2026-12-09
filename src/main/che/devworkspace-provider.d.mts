@@ -2,6 +2,7 @@ export type Configuration = {
   namespace: string
   labels: Record<string, string>
   runtimeClass: string
+  resources: { cpuLimit: string; memoryLimit: string }
   timeoutMs: number
   template: string
 }

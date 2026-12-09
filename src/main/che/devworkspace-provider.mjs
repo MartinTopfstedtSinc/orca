@@ -9,6 +9,7 @@ const CONTROLLER = 'orca.eclipse.org/controller'
 const DW = '/apis/workspace.devfile.io/v1alpha2'
 const ROUTES = '/apis/route.openshift.io/v1'
 const NAME = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/
+const QUANTITY = /^[0-9]+(\.[0-9]+)?(m|k|M|G|T|Ki|Mi|Gi|Ti)?$/
 
 // ORCA_AGENT_* comes from the agent environment ConfigMap that the provisioner mounts into
 // workspaces in the user namespace. The DevWorkspace Operator injects DEVWORKSPACE_*.
@@ -29,10 +30,21 @@ export function configuration(env = process.env) {
   if (!NAME.test(template) || template.length > 63) {
     throw new Error('ORCA_AGENT_TEMPLATE must be a valid DevWorkspace template name.')
   }
+  // The child's container runs the agents, their tools and a clone, not just a sidecar orcad.
+  const resources = {
+    cpuLimit: env.ORCA_AGENT_CPU_LIMIT || '4',
+    memoryLimit: env.ORCA_AGENT_MEMORY_LIMIT || '8Gi'
+  }
+  for (const [key, value] of Object.entries(resources)) {
+    if (!QUANTITY.test(value)) {
+      throw new Error(`The agent workspace ${key} ${value} is not a Kubernetes quantity.`)
+    }
+  }
   return {
     namespace,
     labels: { [CONTROLLER_NAMESPACE]: source, [CONTROLLER]: controller },
     runtimeClass: env.ORCA_AGENT_RUNTIME_CLASS || '',
+    resources,
     timeoutMs: 900_000,
     template
   }
@@ -344,6 +356,11 @@ export class DevWorkspaceProvider {
         // Children need a development toolchain even without a project devfile.
         component.container.image = 'quay.io/devfile/universal-developer-image:latest'
         component.container.mountSources = true
+        // The template sizes orca-runtime as a sidecar; at 1 CPU and 2Gi an agent starves orcad.
+        Object.assign(component.container, this.config.resources, {
+          cpuRequest: '500m',
+          memoryRequest: '1Gi'
+        })
         component.container.env = [
           ...(component.container.env ?? []).filter(
             (env) => env.name !== 'ORCA_PAIRING_ADDRESS' && env.name !== 'ORCA_AGENT_SOURCE'
