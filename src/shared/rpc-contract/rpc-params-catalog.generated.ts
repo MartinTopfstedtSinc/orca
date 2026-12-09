@@ -197,6 +197,10 @@ import {
   ComposioStartSetup
 } from './bots-composio-params'
 import {
+  BotDiscordDefaultBot,
+  BotDiscordGuild,
+  BotDiscordPeople,
+  BotDiscordUnlink,
   BotGitHubDefaultBot,
   BotGitHubUnlink,
   BotGitHubUsers,
@@ -1459,6 +1463,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.create': BotCreate,
   'bots.createOffer': BotCreateOfferRequest,
   'bots.delete': BotDelete,
+  'bots.discord.disconnect': BotDiscordGuild,
+  'bots.discord.guilds': null,
+  'bots.discord.install': null,
+  'bots.discord.join': BotDiscordGuild,
+  'bots.discord.people': BotDiscordPeople,
+  'bots.discord.setDefaultBot': BotDiscordDefaultBot,
+  'bots.discord.state': null,
+  'bots.discord.unlink': BotDiscordUnlink,
   'bots.github.setDefaultBot': BotGitHubDefaultBot,
   'bots.github.state': null,
   'bots.github.unlink': BotGitHubUnlink,
@@ -2484,6 +2496,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'webhooks.secret': WebhookSecret,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
   'workspaceCleanup.getCachedScan': null,
+  'workspaceCleanup.orcaChatHistoryDiskUsage': null,
   'workspaceCleanup.preview': WorkspaceCleanupPreviewParams,
   'workspaceCleanup.releaseCodexHistoryDiskUsage':
     WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,

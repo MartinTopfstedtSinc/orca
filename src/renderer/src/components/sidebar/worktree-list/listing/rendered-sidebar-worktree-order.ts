@@ -19,6 +19,7 @@ import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import {
+  ALL_EXECUTION_HOSTS_SCOPE,
   getLocalExecutionHostLabel,
   getSettingsFocusedExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
@@ -27,10 +28,7 @@ import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
-import {
-  getPinnedWorktreeDisplayPolicy,
-  getSectionGroupBy
-} from '../../../../../../shared/sidebar-list/row-types'
+import { getPinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
 import {
   addHostSectionRows,
   type HostSectionRow
@@ -50,8 +48,6 @@ import {
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
-import { resolveWorkspaceGroupBy } from '../../../../../../shared/workspace-view/workspace-view-options'
-import { usesHostScopedCollapse } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { hasAgentEnvironments, hideAgentPrimaryWorktrees } from './agent-primary-workspaces'
 
@@ -63,7 +59,7 @@ export function computeRenderedSidebarWorktrees(
 ): Worktree[] {
   return getRenderedWorktreesInSidebarOrder(
     computeRenderedSidebarRows(state, statuses, visibleWorktrees),
-    getPinnedWorktreeDisplayPolicy(state.settings, resolveWorkspaceGroupBy(state))
+    getPinnedWorktreeDisplayPolicy(state.settings)
   )
 }
 
@@ -72,12 +68,8 @@ export function computeRenderedSidebarRows(
   statuses: RuntimeStatuses,
   visibleWorktrees: readonly Worktree[]
 ): HostSectionRow[] {
-  const groupBy = resolveWorkspaceGroupBy(state)
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
-  const pinnedDisplayPolicy = getPinnedWorktreeDisplayPolicy(
-    state.settings,
-    resolveWorkspaceGroupBy(state)
-  )
+  const pinnedDisplayPolicy = getPinnedWorktreeDisplayPolicy(state.settings)
   const projection = getProjectHostSetupProjectionFromState(state)
   const visibleHostIdSet = getVisibleSidebarHostIdSet(
     state.visibleWorkspaceHostIds,
@@ -86,7 +78,7 @@ export function computeRenderedSidebarRows(
   const projectGroups = state.projectGroups ?? []
   const { prCache } = selectWorktreeListReviewCacheInputs(
     state,
-    groupBy,
+    state.groupBy,
     state.worktreeCardProperties
   )
 
@@ -103,7 +95,7 @@ export function computeRenderedSidebarRows(
     visibilityDefaultsByHost: state.worktreeVisibilityDefaultsByHost
   }
   const plan = planSidebarRows({
-    groupBy: getSectionGroupBy(groupBy),
+    groupBy: state.groupBy,
     sortBy: state.sortBy,
     worktrees: hideAgentPrimaryWorktrees(
       visibleWorktrees,
@@ -112,6 +104,7 @@ export function computeRenderedSidebarRows(
       defaultHostId
     ),
     repoMap,
+    repos: state.repos,
     prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
     repoOrder: getLogicalRepoOrderRankById(state.repos.map((repo) => repo.id)),
     workspaceStatuses: selectWorkspaceBoardStatuses(state),
@@ -127,7 +120,7 @@ export function computeRenderedSidebarRows(
     ),
     // Same empty-project headers as the mounted list.
     placeholderRepoIds: getEmptyProjectPlaceholderRepoIds({
-      groupBy: getSectionGroupBy(groupBy),
+      groupBy: state.groupBy,
       repos: visibleRepos,
       worktreesByRepo,
       visibleWorktrees,
@@ -155,13 +148,15 @@ export function computeRenderedSidebarRows(
     defaultHostId,
     pinnedDisplayPolicy,
     filterRepoIds: state.filterRepoIds,
-    hiddenProjects,
-    omitLaneHeaders: groupBy === 'host'
+    hiddenProjects
   })
 
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
   const agentEnvironments = hasAgentEnvironments(state.runtimeEnvironments)
-  const hostScoped = agentEnvironments || usesHostScopedCollapse({ ...state, groupBy })
+  const hostScoped =
+    agentEnvironments ||
+    state.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
+    state.visibleWorkspaceHostIds != null
   if (!hostScoped) {
     return plan.render(state.collapsedGroups)
   }
@@ -179,7 +174,7 @@ export function computeRenderedSidebarRows(
   )
   if (agentEnvironments) {
     // Agent environments get their own host sections even in the default scope.
-    const sectionRows = addHostSectionRows({
+    return addHostSectionRows({
       rows: plan.render(state.collapsedGroups),
       hostOptions,
       workspaceHostScope: state.workspaceHostScope,
@@ -188,15 +183,14 @@ export function computeRenderedSidebarRows(
       localHostLabel: getLocalExecutionHostLabel(),
       collapsedHostKeys: state.collapsedGroups,
       forceCollapseHosts: false,
-      groupByHost: true
+      preferProjectGrouping: false,
+      getProjectGroupHostIds: plan.getProjectGroupHostIds
     })
-    return sectionRows
   }
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
-  const feedRows = renderSidebarFeedRows(
-    { plan, hostScoped, orderedHostOptions: hostOptions },
+  return renderSidebarFeedRows(
+    { plan, hostScoped: true, orderedHostOptions: hostOptions },
     {
-      groupBy,
       workspaceHostScope: state.workspaceHostScope,
       visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
       defaultHostId,
@@ -204,7 +198,6 @@ export function computeRenderedSidebarRows(
     },
     state.collapsedGroups
   ).sectionRows
-  return feedRows
 }
 
 export function computeRenderedSidebarWorktreeOrder(
