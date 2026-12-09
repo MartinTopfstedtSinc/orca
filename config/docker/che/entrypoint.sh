@@ -80,6 +80,98 @@ fi
 
 cd "${PROJECTS_ROOT:-/projects}" || exit 1
 
+# Agent workspaces run their agents with nobody at the screen, in a home the container recreates.
+# Everything below runs before orcad starts, so a worker the controller places finds it ready.
+AGENT_CONFIG=/etc/orca-agent-config
+AGENT_SECRETS=/etc/orca-agent-secrets/claude
+
+# Installs the agent CLIs the image lacks into ~/.local, which is on PATH.
+install_agent_clis() {
+  local packages=() attempt
+  command -v claude >/dev/null || packages+=(@anthropic-ai/claude-code)
+  command -v opencode >/dev/null || packages+=(opencode-ai)
+  [ "${#packages[@]}" -gt 0 ] || return 0
+  if ! command -v npm >/dev/null; then
+    echo "Cannot install ${packages[*]}: npm is missing"
+    return 1
+  fi
+  for attempt in 1 2 3; do
+    if npm install --global --prefix "$HOME/.local" --no-fund --no-audit --loglevel=error \
+      "${packages[@]}" >/dev/null; then
+      echo "Installed ${packages[*]}"
+      return 0
+    fi
+    [ "$attempt" = 3 ] || sleep 10
+  done
+  echo "Could not install ${packages[*]}"
+  return 1
+}
+
+# OpenCode holds its first screen until the plugin package for Orca's status plugin is installed in
+# its config folder, and its own install takes minutes behind the proxy. npm needs seconds.
+install_opencode_plugin_package() {
+  local dir="$HOME/.config/opencode" version
+  version="$(opencode --version 2>/dev/null)" || return 0
+  mkdir -p "$dir" || return 1
+  [ -f "$dir/package.json" ] ||
+    printf '{"dependencies":{"@opencode-ai/plugin":"%s"}}\n' "$version" > "$dir/package.json"
+  if (cd "$dir" && npm install --no-fund --no-audit --loglevel=error >/dev/null); then
+    echo "Installed OpenCode's plugin package"
+  else
+    echo "Could not install OpenCode's plugin package"
+  fi
+}
+
+# The Claude token from a Secret the owner mounts in the agent namespace (README), read here so it
+# never enters the pod spec. orcad passes it on to the agents it starts.
+load_agent_credentials() {
+  local token
+  [ -r "$AGENT_SECRETS/CLAUDE_CODE_OAUTH_TOKEN" ] || return 0
+  token="$(cat "$AGENT_SECRETS/CLAUDE_CODE_OAUTH_TOKEN")" || return 0
+  [ -z "$token" ] || export CLAUDE_CODE_OAUTH_TOKEN="$token"
+}
+
+# Seeds agent config from an optional ConfigMap without replacing files already there, then
+# answers the screens Claude shows before its prompt: first run, the bypass-permissions warning
+# (workers run with it on, in a disposable workspace) and the project's .mcp.json servers.
+seed_agent_home() {
+  local source target file
+  for source in opencode claude; do
+    target="$HOME/.config/opencode"
+    [ "$source" = claude ] && target="$HOME/.claude"
+    for file in "$AGENT_CONFIG/$source"/*; do
+      [ -f "$file" ] || continue
+      mkdir -p "$target" && cp -n "$file" "$target/" ||
+        echo "Could not copy $(basename "$file") into $target"
+    done
+  done
+  mkdir -p "$HOME/.claude" && HOME="$HOME" "$ORCA_NODE" -e '
+    const fs = require("fs")
+    const merge = (file, values) => {
+      let config = {}
+      try { config = JSON.parse(fs.readFileSync(file, "utf8")) } catch {}
+      fs.writeFileSync(file, JSON.stringify({ ...values, ...config }, null, 2) + "\n", { mode: 0o600 })
+    }
+    const home = process.env.HOME
+    merge(home + "/.claude.json", {
+      hasCompletedOnboarding: true,
+      theme: "dark",
+      bypassPermissionsModeAccepted: true
+    })
+    merge(home + "/.claude/settings.json", {
+      skipDangerousModePermissionPrompt: true,
+      enableAllProjectMcpServers: true
+    })
+  ' || echo "Could not prepare Claude's first run"
+}
+
+if [ -n "${ORCA_AGENT_SOURCE:-}" ]; then
+  load_agent_credentials
+  seed_agent_home
+  { install_agent_clis && install_opencode_plugin_package; } &
+  AGENT_CLIS_PID=$!
+fi
+
 # An agent workspace clones its project here rather than in Che's project-clone init container:
 # a large history outlasts the DevWorkspace Operator's start timeout. A partial clone fetches
 # file contents on demand. Done before orcad starts, so register_projects finds it.
@@ -89,6 +181,7 @@ if [ -n "${ORCA_AGENT_SOURCE:-}" ] && [ ! -d source/.git ]; then
     mv source.partial source ||
     echo "Could not clone the agent workspace project"
 fi
+[ -z "${AGENT_CLIS_PID:-}" ] || wait "$AGENT_CLIS_PID"
 
 write_pairing_page() {
   if printf '%s\n' "$1" | "$ORCA_NODE" /orca/pairing-page.js \

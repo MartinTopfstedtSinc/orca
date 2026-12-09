@@ -57,6 +57,50 @@ When `/projects/.che-orca/rocketchat/relay.json` exists, the entrypoint also run
 lets Orca bots answer in Rocket.Chat threads. Setup, the Che endpoint and the Rocket.Chat
 integration scripts: [`rocketchat/README.md`](rocketchat/README.md). The image build runs its tests.
 
+## Agent workspaces
+
+`worker-start --on agent-workspace` creates a DevWorkspace in `ORCA_AGENT_NAMESPACE` from the
+`orca-agent-editor` template (`src/main/che/devworkspace-provider.mjs`). Its container runs the
+agents, so it gets `ORCA_AGENT_CPU_LIMIT` (default `4`) and `ORCA_AGENT_MEMORY_LIMIT` (default
+`8Gi`) instead of the template's sidecar size; set either in the ConfigMap that sets
+`ORCA_AGENT_NAMESPACE`.
+
+Before orcad reports ready, the entrypoint of an agent workspace:
+
+- installs `claude` (`@anthropic-ai/claude-code`) and `opencode` (`opencode-ai`) with npm into
+  `~/.local` when the image lacks them;
+- copies files from `/etc/orca-agent-config/opencode` to `~/.config/opencode` and from
+  `/etc/orca-agent-config/claude` to `~/.claude`, keeping files already there;
+- installs the plugin package OpenCode needs for Orca's status plugin, which OpenCode itself
+  takes minutes to fetch through the proxy before it shows its first screen;
+- answers the screens Claude shows before its prompt: first run, the bypass-permissions warning
+  and the project's `.mcp.json` servers;
+- exports `CLAUDE_CODE_OAUTH_TOKEN` from the file of that name in `/etc/orca-agent-secrets/claude`
+  into orcad's environment, which the agents it starts inherit. Without it Claude starts logged
+  out.
+
+Both directories are optional and come from objects the DevWorkspace Operator mounts into every
+workspace of the agent namespace. With `NS` the agent namespace, the Claude subscription token
+that `claude setup-token` prints:
+
+```sh
+kubectl -n "$NS" create secret generic orca-agent-claude --from-literal=CLAUDE_CODE_OAUTH_TOKEN=<token>
+kubectl -n "$NS" label secret orca-agent-claude \
+  controller.devfile.io/mount-to-devworkspace=true controller.devfile.io/watch-secret=true
+kubectl -n "$NS" annotate secret orca-agent-claude \
+  controller.devfile.io/mount-as=file controller.devfile.io/mount-path=/etc/orca-agent-secrets/claude
+```
+
+The OpenCode provider configuration, for example an `opencode.json` for the company gateway:
+
+```sh
+kubectl -n "$NS" create configmap orca-agent-opencode --from-file=opencode.json
+kubectl -n "$NS" label configmap orca-agent-opencode \
+  controller.devfile.io/mount-to-devworkspace=true controller.devfile.io/watch-configmap=true
+kubectl -n "$NS" annotate configmap orca-agent-opencode \
+  controller.devfile.io/mount-as=file controller.devfile.io/mount-path=/etc/orca-agent-config/opencode
+```
+
 ## Constraints
 
 - The injector runs as root: the volume can hold files an older injector wrote under another
