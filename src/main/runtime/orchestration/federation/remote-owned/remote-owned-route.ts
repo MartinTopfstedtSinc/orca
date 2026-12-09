@@ -142,7 +142,7 @@ export async function routeRemoteOwnedCall(
 }
 
 /** `--on <server>`: a start, a list, or a receipt lookup there; send and reply --on to anything else stay peer mail. */
-async function routeServerCall(
+export async function routeServerCall(
   runtime: OrcaRuntimeService,
   request: RpcRequest,
   access: OrchestrationMethodAccessDeclaration,

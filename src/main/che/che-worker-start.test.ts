@@ -95,13 +95,15 @@ describe('worker-start --on agent-workspace', () => {
     expect(cleanup).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps the workspace while the outcome is unknown', async () => {
-    await placeOnAgentWorkspace(runtime(), params, async () => ({
-      state: 'outcome_unknown',
-      dispatchId: 'dispatch-1'
-    }))
+  it('keeps the workspace while its worker is still starting or the outcome is unknown', async () => {
+    for (const state of ['starting', 'outcome_unknown']) {
+      await placeOnAgentWorkspace(runtime(), params, async () => ({
+        state,
+        dispatchId: 'dispatch-1'
+      }))
+    }
+    await placeOnAgentWorkspace(runtime(), params, async () => ({ state: 'outcome_unknown' }))
     expect(cleanup).not.toHaveBeenCalled()
-    expect(update).not.toHaveBeenCalled()
   })
 
   it('refuses before creating anything', async () => {

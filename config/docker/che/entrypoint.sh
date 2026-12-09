@@ -13,6 +13,7 @@ PERSIST="${PROJECTS_ROOT:-/projects}/.che-orca"
 mkdir -p "$PERSIST/orca-home" || exit 1
 chmod 700 "$PERSIST" || exit 1
 touch "$PERSIST/ready.jsonl" || exit 1
+rm -f "$PERSIST/projects-registered"
 chmod 600 "$PERSIST/ready.jsonl" || exit 1
 
 # Orca's skills tell agents about the CLI, its browser, and Orca's other features. The image
@@ -55,7 +56,8 @@ export ORCA_VERSION
 # their pairing credentials are delivered through the controller.
 ARGS=(--port 6768 --json)
 if [ -n "${ORCA_PAIRING_ADDRESS:-}" ]; then
-  ARGS+=(--bind 0.0.0.0 --pairing-address "$ORCA_PAIRING_ADDRESS" --web-client-root /orca/web)
+  # Agent workspaces are headless: the controller drives them over the runtime protocol.
+  ARGS+=(--bind 0.0.0.0 --pairing-address "$ORCA_PAIRING_ADDRESS")
 else
   WEB_ROOT=/tmp/che-orca-web
   rm -rf "$WEB_ROOT" && mkdir "$WEB_ROOT" || exit 1
@@ -77,6 +79,16 @@ EOF
 fi
 
 cd "${PROJECTS_ROOT:-/projects}" || exit 1
+
+# An agent workspace clones its project here rather than in Che's project-clone init container:
+# a large history outlasts the DevWorkspace Operator's start timeout. A partial clone fetches
+# file contents on demand. Done before orcad starts, so register_projects finds it.
+if [ -n "${ORCA_AGENT_SOURCE:-}" ] && [ ! -d source/.git ]; then
+  rm -rf source.partial &&
+    git clone --filter=blob:none --no-tags "$ORCA_AGENT_SOURCE" source.partial &&
+    mv source.partial source ||
+    echo "Could not clone the agent workspace project"
+fi
 
 write_pairing_page() {
   if printf '%s\n' "$1" | "$ORCA_NODE" /orca/pairing-page.js \
@@ -121,6 +133,8 @@ configure_agent_hooks() {
 
 setup_orca() {
   register_projects
+  # The controller starts work here only once the project is registered (ORCA_AGENT_SOURCE).
+  touch "$PERSIST/projects-registered"
   if [ -n "${DEVWORKSPACE_NAME:-}" ]; then
     orca host name --name "$DEVWORKSPACE_NAME" >/dev/null ||
       echo "Could not set the Orca host name"
