@@ -186,6 +186,9 @@ fi
 if [ -n "${ORCA_AGENT_SOURCE:-}" ] && [ ! -d source/.git ]; then
   rm -rf source.partial &&
     git clone --filter=blob:none --no-tags "$ORCA_AGENT_SOURCE" source.partial &&
+    # A fork's project is named after its upstream; without it Orca sees another project.
+    { [ -z "${ORCA_AGENT_SOURCE_UPSTREAM:-}" ] ||
+      git -C source.partial remote add upstream "$ORCA_AGENT_SOURCE_UPSTREAM"; } &&
     mv source.partial source ||
     echo "Could not clone the agent workspace project"
 fi

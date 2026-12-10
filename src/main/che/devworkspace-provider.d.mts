@@ -27,14 +27,20 @@ export class DevWorkspaceProvider {
   )
   allocation(id?: string): Resource
   paths(resource: Resource): Record<string, string>
-  create(resource: Resource, repoUrl: string, signal?: AbortSignal): Promise<RecipeResult>
+  create(
+    resource: Resource,
+    repoUrl: string,
+    signal?: AbortSignal,
+    upstreamUrl?: string | null
+  ): Promise<RecipeResult>
   address(resource: Resource): string
   ready(resource: Resource, signal?: AbortSignal): Promise<RecipeResult>
   prepare(
     resource: Resource,
     repoUrl: string,
     paths: Record<string, string>,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    upstreamUrl?: string | null
   ): Promise<void>
   unavailable(signal?: AbortSignal): Promise<string | null>
   resume(resource: Resource, signal?: AbortSignal): Promise<RecipeResult>

@@ -42,7 +42,7 @@ export function cancelCheProvision(provisionId: string): boolean {
 /** Creates a DevWorkspace for the project and pairs its Orca server with this one.
  *  The browser's composer and `worker-start --on agent-workspace` both create through here. */
 export async function provisionCheWorkspace(
-  repo: { path: string; kind?: string } | undefined,
+  repo: Parameters<typeof probe>[0],
   args: CheProvisionArgs,
   signal?: AbortSignal
 ) {
@@ -105,7 +105,12 @@ export async function provisionCheWorkspace(
   })
   operations.add(id)
   try {
-    const recipeResult = await backend.create(allocation, checked.repoUrl, controller.signal)
+    const recipeResult = await backend.create(
+      allocation,
+      checked.repoUrl,
+      controller.signal,
+      checked.upstreamUrl
+    )
     const environment = await addEnvironmentFromPairingCode(dataPath(), {
       name: `${args.workspaceName || 'Che workspace'} (${id.slice(0, 8)})`,
       pairingCode: recipeResult.pairingCode,

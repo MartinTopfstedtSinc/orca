@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const SA = '/var/run/secrets/kubernetes.io/serviceaccount'
+const SOURCE_ENV = ['ORCA_PAIRING_ADDRESS', 'ORCA_AGENT_SOURCE', 'ORCA_AGENT_SOURCE_UPSTREAM']
 const CONTROLLER_NAMESPACE = 'orca.eclipse.org/controller-namespace'
 const CONTROLLER = 'orca.eclipse.org/controller'
 const DW = '/apis/workspace.devfile.io/v1alpha2'
@@ -300,12 +301,15 @@ export class DevWorkspaceProvider {
   }
 
   // The caller removes partially created resources with destroy() if this fails.
-  async create(resource, repoUrl, signal) {
+  async create(resource, repoUrl, signal, upstreamUrl = null) {
     const paths = this.paths(resource)
     let started = false
     try {
       checkRepoUrl(repoUrl)
-      await this.prepare(resource, repoUrl, paths, signal)
+      if (upstreamUrl) {
+        checkRepoUrl(upstreamUrl)
+      }
+      await this.prepare(resource, repoUrl, paths, signal, upstreamUrl)
       started = true
       return await this.ready(resource, signal)
     } catch (error) {
@@ -325,7 +329,7 @@ export class DevWorkspaceProvider {
   }
 
   // Creates the Service and the DevWorkspace.
-  async prepare(resource, repoUrl, paths, signal) {
+  async prepare(resource, repoUrl, paths, signal, upstreamUrl = null) {
     const metadata = { name: resource.name, labels: this.config.labels }
     await this.client.request(
       'POST',
@@ -362,13 +366,13 @@ export class DevWorkspaceProvider {
           memoryRequest: '1Gi'
         })
         component.container.env = [
-          ...(component.container.env ?? []).filter(
-            (env) => env.name !== 'ORCA_PAIRING_ADDRESS' && env.name !== 'ORCA_AGENT_SOURCE'
-          ),
+          ...(component.container.env ?? []).filter((env) => !SOURCE_ENV.includes(env.name)),
           { name: 'ORCA_PAIRING_ADDRESS', value: this.address(resource) },
           // The runtime clones it itself: Che's project-clone init container counts against the
           // DevWorkspace Operator's five-minute start timeout, which a large history outlasts.
-          { name: 'ORCA_AGENT_SOURCE', value: repoUrl }
+          { name: 'ORCA_AGENT_SOURCE', value: repoUrl },
+          // The clone's `upstream` remote, so it resolves to the same project as a fork's source.
+          ...(upstreamUrl ? [{ name: 'ORCA_AGENT_SOURCE_UPSTREAM', value: upstreamUrl }] : [])
         ]
       }
       // The Service above is the only way in.

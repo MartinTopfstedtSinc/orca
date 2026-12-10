@@ -74,6 +74,9 @@ Before orcad reports ready, the entrypoint of an agent workspace:
   `/etc/orca-agent-config/claude` to `~/.claude`, keeping files already there;
 - for an OpenCode 1.x the image brings, installs the plugin package it needs for Orca's status
   plugin, which it otherwise takes minutes to fetch through the proxy before its first screen;
+- clones the project's `origin` to `/projects/source`; for a fork it also adds the project's
+  repository as the `upstream` remote (the source's own `upstream` remote, or GitHub's fork
+  parent), so Orca registers the clone as the same project instead of rejecting it;
 - answers the screens Claude shows before its prompt: first run, the bypass-permissions warning
   and the project's `.mcp.json` servers;
 - exports `CLAUDE_CODE_OAUTH_TOKEN` from the file of that name in `/etc/orca-agent-secrets/claude`
