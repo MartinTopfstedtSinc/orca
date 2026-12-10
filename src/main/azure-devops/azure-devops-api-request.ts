@@ -67,6 +67,30 @@ export function recordAzureDevOpsApiVersionRejection(
   return true
 }
 
+const FAILURE_DETAIL_MAX_LENGTH = 300
+
+/** Why: a bare status hides who refused the call (ADO itself vs an egress proxy/gateway in front of it). */
+function azureDevOpsFailureDetail(body: string): string | null {
+  const text = body.replace(/^\uFEFF/, '').trim()
+  if (text.length === 0 || text.startsWith('<')) {
+    return null
+  }
+  let detail = text
+  try {
+    const parsed: unknown = JSON.parse(text)
+    if (typeof parsed !== 'object' || parsed === null || !('message' in parsed)) {
+      return null
+    }
+    detail = String(parsed.message)
+  } catch {
+    // Plain-text body, e.g. a proxy's own error page.
+  }
+  const oneLine = detail.replace(/\s+/g, ' ').trim()
+  return oneLine.length > FAILURE_DETAIL_MAX_LENGTH
+    ? `${oneLine.slice(0, FAILURE_DETAIL_MAX_LENGTH)}…`
+    : oneLine || null
+}
+
 type AzureDevOpsAuthConfig = {
   apiBaseUrl: string | null
   pat: string | null
@@ -224,7 +248,8 @@ export async function requestAzureDevOpsJsonAtBase<T>(
         options.onResponse?.(response)
         return (await response.json()) as T
       }
-      const body = response.status === 400 ? await response.text().catch(() => '') : ''
+      const body =
+        response.status === 400 || throwOnFailure ? await response.text().catch(() => '') : ''
       await cancelUnreadResponseBody(response)
       if (response.status === 404 && options.allowNotFound) {
         return null
@@ -235,7 +260,10 @@ export async function requestAzureDevOpsJsonAtBase<T>(
         !recordAzureDevOpsApiVersionRejection(url, response.status, body)
       ) {
         if (throwOnFailure) {
-          throw new Error(`Azure DevOps request failed: HTTP ${response.status}`)
+          const detail = azureDevOpsFailureDetail(body)
+          throw new Error(
+            `Azure DevOps request failed: HTTP ${response.status}${detail ? ` (${detail})` : ''}`
+          )
         }
         return null
       }

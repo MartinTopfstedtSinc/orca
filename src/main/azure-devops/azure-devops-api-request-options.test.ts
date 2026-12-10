@@ -84,3 +84,37 @@ describe('a call that supplies a request body', () => {
     ])
   })
 })
+
+describe('a failed request that must throw', () => {
+  beforeEach(() => {
+    process.env = { ...OLD_ENV, ORCA_AZURE_DEVOPS_TOKEN: 'pat-token' }
+    _resetAzureDevOpsApiVersionCache()
+  })
+
+  afterEach(() => {
+    process.env = OLD_ENV
+    globalThis.fetch = OLD_FETCH
+  })
+
+  it("names who refused it: a proxy's text, ADO's JSON message, never an HTML page", async () => {
+    const respond = (body: string, status: number): void => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response(body, { status }))
+      )
+    }
+    const request = (): Promise<unknown> =>
+      requestAzureDevOpsJsonAtBase(SERVER_BASE, '/_apis/work/backlogs/x/workItems', {}, true)
+
+    respond('Gateway: response withheld (ado-response-denied).', 502)
+    await expect(request()).rejects.toThrow(
+      'Azure DevOps request failed: HTTP 502 (Gateway: response withheld (ado-response-denied).)'
+    )
+    respond('﻿{"message":"TF400813: Client authentication required."}', 401)
+    await expect(request()).rejects.toThrow(
+      'Azure DevOps request failed: HTTP 401 (TF400813: Client authentication required.)'
+    )
+    respond('<!DOCTYPE html><html><title>TF400813</title></html>', 401)
+    await expect(request()).rejects.toThrow(/^Azure DevOps request failed: HTTP 401$/)
+  })
+})
