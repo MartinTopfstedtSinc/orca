@@ -5,6 +5,7 @@ import {
   getAzCliAzureDevOpsAccessToken,
   isEntraEligibleAzureDevOpsBaseUrl
 } from './az-cli-access-token'
+import { mainSessionFetch } from '../network/main-session-fetch'
 
 const REQUEST_TIMEOUT_MS = 5000
 // Newest first: older on-prem Servers reject newer versions with VssVersionOutOfRangeException.
@@ -230,7 +231,7 @@ export async function requestAzureDevOpsJsonAtBase<T>(
   throwOnFailure = false
 ): Promise<T | null> {
   const doFetch = async (url: URL): Promise<Response> =>
-    fetch(url, {
+    mainSessionFetch(url, {
       method: options.method ?? 'GET',
       headers: {
         Accept: 'application/json',
