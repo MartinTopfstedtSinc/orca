@@ -173,12 +173,12 @@ export function createRepoUpdateActions(
           ) {
             return false
           }
-          // A host from before per-repo browser profiles drops the field and still answers with its row.
-          if (
-            sanitizedUpdates.browserProfileId !== undefined &&
-            (updatedRepo?.browserProfileId ?? null) !== sanitizedUpdates.browserProfileId
-          ) {
-            return false
+          // A host from before these per-repo fields drops them and still answers with its row.
+          for (const key of ['browserProfileId', 'backlogMdCheckoutPath'] as const) {
+            const sent = sanitizedUpdates[key]
+            if (sent !== undefined && (updatedRepo?.[key] ?? null) !== sent) {
+              return false
+            }
           }
           set((s) => {
             const nextRepos = s.repos.map((r) => {
@@ -209,6 +209,7 @@ export function createRepoUpdateActions(
                 agentWorktreeVisibility,
                 workspaceCleanupPolicy,
                 browserProfileId,
+                backlogMdCheckoutPath,
                 ...updatesWithoutClearSentinels
               } = sanitizedUpdates
               mergedRepo = { ...mergedRepo, ...updatesWithoutClearSentinels }
@@ -266,6 +267,11 @@ export function createRepoUpdateActions(
                 mergedRepo = repoWithoutBrowserProfile
               } else if (browserProfileId !== undefined) {
                 mergedRepo = { ...mergedRepo, browserProfileId }
+              }
+              if (backlogMdCheckoutPath !== undefined) {
+                const { backlogMdCheckoutPath: _previous, ...rest } = mergedRepo
+                mergedRepo =
+                  backlogMdCheckoutPath === null ? rest : { ...rest, backlogMdCheckoutPath }
               }
               return s.githubSourceCollections?.adopt(mergedRepo) ?? mergedRepo
             })

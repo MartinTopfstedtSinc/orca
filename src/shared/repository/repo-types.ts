@@ -115,6 +115,8 @@ export type Repo = {
   dictationTerms?: DictationTerm[]
   /** Browser profile new tabs in this repo use, on the repo's own host. Absent follows the Browser setting. */
   browserProfileId?: string
+  /** Checkout (a workspace path on the repo's host) the Backlog.md board reads and syncs. Absent uses the main checkout. */
+  backlogMdCheckoutPath?: string
 }
 
 /** Shared IPC shape for repos:getBaseRefDefault across main/preload/renderer; remoteCount avoids a second hint lookup. */

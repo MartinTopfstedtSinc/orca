@@ -89,6 +89,7 @@ export function sanitizeRepoUpdatesForPersistence<
   > & {
     ghAccount?: GhAccountBinding | null
     browserProfileId?: string | null
+    backlogMdCheckoutPath?: string | null
   }
 >(updates: T): T {
   const sanitized = { ...updates }
@@ -173,6 +174,13 @@ export function sanitizeRepoUpdatesForPersistence<
     (typeof sanitized.browserProfileId !== 'string' || !sanitized.browserProfileId.trim())
   ) {
     delete sanitized.browserProfileId
+  }
+  if (
+    'backlogMdCheckoutPath' in sanitized &&
+    sanitized.backlogMdCheckoutPath != null &&
+    (typeof sanitized.backlogMdCheckoutPath !== 'string' || !sanitized.backlogMdCheckoutPath.trim())
+  ) {
+    delete sanitized.backlogMdCheckoutPath
   }
   // Null explicitly clears ghAccount; only malformed shapes are discarded.
   if ('ghAccount' in sanitized && sanitized.ghAccount != null) {
