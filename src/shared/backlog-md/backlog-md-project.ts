@@ -89,6 +89,10 @@ export async function locateBacklogMdProject(
   return null
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function readRootConfigFolder(content: string): string {
   let parsed: unknown
   try {
@@ -96,10 +100,7 @@ function readRootConfigFolder(content: string): string {
   } catch {
     return BACKLOG_MD_DEFAULT_FOLDER
   }
-  const value =
-    typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>).backlog_directory
-      : undefined
+  const value = isRecord(parsed) ? parsed.backlog_directory : undefined
   if (typeof value !== 'string') {
     return BACKLOG_MD_DEFAULT_FOLDER
   }

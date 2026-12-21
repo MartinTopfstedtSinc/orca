@@ -6,8 +6,32 @@ import { TaskPageBacklogMdBoard } from './Board'
 import { collectBacklogMdRows } from './backlog-md-task-view'
 import type { BacklogMdRepoTasks } from './backlog-md-task-loader'
 
-const repo = { id: 'demo', path: '/projects/demo', displayName: 'demo' } as Repo
-const checkout = { id: 'demo::/projects/demo', path: '/projects/demo', repoId: 'demo' } as Worktree
+const repo: Repo = {
+  id: 'demo',
+  path: '/projects/demo',
+  displayName: 'demo',
+  badgeColor: '#737373',
+  addedAt: 0
+}
+const checkout: Worktree = {
+  id: 'demo::/projects/demo',
+  repoId: 'demo',
+  path: '/projects/demo',
+  displayName: 'demo',
+  branch: 'refs/heads/main',
+  head: 'abc123',
+  isBare: false,
+  isMainWorktree: true,
+  comment: '',
+  linkedIssue: null,
+  linkedPR: null,
+  linkedLinearIssue: null,
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 0
+}
 const noop = (): void => {}
 const initialize = async (): Promise<void> => {}
 

@@ -75,8 +75,13 @@ export function TaskPageBacklogMdBoard({
   const ready = results.flatMap((result) => (result.status === 'ready' ? [result] : []))
   const setInitError = (repoId: string, message: string | null): void =>
     setInitErrors((previous) => {
-      const { [repoId]: _cleared, ...rest } = previous
-      return message === null ? rest : { ...rest, [repoId]: message }
+      const next = { ...previous }
+      if (message === null) {
+        delete next[repoId]
+      } else {
+        next[repoId] = message
+      }
+      return next
     })
   const panelClass =
     'flex flex-col items-center justify-center rounded-md rounded-t-none border border-t-0 border-border/50 bg-muted/50 px-6 py-14 text-center'

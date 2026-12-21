@@ -15,6 +15,20 @@ import {
 
 export type BacklogMdSyncProblem = { repo: Repo; result: BacklogMdSyncResult }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+async function syncRepos(repos: readonly Repo[]): Promise<BacklogMdSyncProblem[]> {
+  const worktrees = useAppStore.getState().allWorktrees()
+  const outcomes = await Promise.all(
+    repos.map(async (repo) => ({ repo, result: await syncBacklogMdRepoCheckout(repo, worktrees) }))
+  )
+  return outcomes.flatMap(({ repo, result }) =>
+    result && isBacklogMdSyncProblem(result) ? [{ repo, result }] : []
+  )
+}
+
 export function useBacklogMdTasks(repos: readonly Repo[]): {
   loading: boolean
   syncing: boolean
@@ -46,32 +60,24 @@ export function useBacklogMdTasks(repos: readonly Repo[]): {
 
   const sync = useCallback(async () => {
     setSyncing(true)
-    try {
-      const worktrees = useAppStore.getState().allWorktrees()
-      const outcomes = await Promise.all(
-        repos.map(async (repo) => ({
-          repo,
-          result: await syncBacklogMdRepoCheckout(repo, worktrees)
-        }))
-      )
-      setSyncProblems(
-        outcomes.flatMap(({ repo, result }) =>
-          result && isBacklogMdSyncProblem(result) ? [{ repo, result }] : []
-        )
-      )
-    } finally {
-      setSyncing(false)
-      setRefreshNonce((nonce) => nonce + 1)
-    }
+    const problems = await syncRepos(repos).catch((error: unknown) =>
+      repos.map((repo) => ({
+        repo,
+        result: { kind: 'failed' as const, message: errorMessage(error) }
+      }))
+    )
+    setSyncProblems(problems)
+    setSyncing(false)
+    setRefreshNonce((nonce) => nonce + 1)
   }, [repos])
 
-  const initialize = useCallback(async (repo: Repo, checkout: Worktree) => {
-    try {
-      await initializeBacklogMdCheckout(repo, checkout)
-    } finally {
-      setRefreshNonce((nonce) => nonce + 1)
-    }
-  }, [])
+  const initialize = useCallback(
+    (repo: Repo, checkout: Worktree) =>
+      initializeBacklogMdCheckout(repo, checkout).finally(() =>
+        setRefreshNonce((nonce) => nonce + 1)
+      ),
+    []
+  )
 
   return {
     loading: state?.key !== requestKey,
