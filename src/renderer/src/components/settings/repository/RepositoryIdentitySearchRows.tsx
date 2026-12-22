@@ -12,6 +12,7 @@ import { getRepositoryIconSectionId } from './repository-settings-targets'
 import { RepositoryIconPicker } from './identity/RepositoryIconPicker'
 import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
+import { RepositoryBacklogMdSection } from './RepositoryBacklogMdSection'
 import { RepositoryAgentTrustSection } from './RepositoryAgentTrustSection'
 import { RepositoryBrowserProfileSection } from './RepositoryBrowserProfileSection'
 import { RepositoryWindowsRuntimeSection } from './runtime/RepositoryWindowsRuntimeSection'
@@ -101,6 +102,13 @@ export function RepositoryIdentitySearchRows(
         updateRepo={updateSelectedRepo}
         forceVisible={forceVisible}
       />
+      {isFolderRepo(repo) ? null : (
+        <RepositoryBacklogMdSection
+          repo={repo}
+          updateRepo={updateSelectedRepo}
+          forceVisible={forceVisible}
+        />
+      )}
       <RepositoryAgentTrustSection
         repo={repo}
         updateRepo={updateSelectedRepo}

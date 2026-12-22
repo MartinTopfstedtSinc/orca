@@ -1,141 +1,170 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import {
-  BACKLOG_MD_CONFIG_FILE_NAMES,
-  BACKLOG_MD_DEFAULT_STATUSES,
-  BACKLOG_MD_FOLDER_NAMES,
-  BACKLOG_MD_TASKS_FOLDER,
-  isBacklogMdTaskFileName,
-  parseBacklogMdConfig,
-  parseBacklogMdTask,
-  type BacklogMdConfig,
-  type BacklogMdTask
+import type {
+  BacklogMdConfig,
+  BacklogMdTask
 } from '../../../../../shared/backlog-md/backlog-md-task'
+import {
+  initializeBacklogMdProject,
+  loadBacklogMdProject,
+  type BacklogMdProjectIo
+} from '../../../../../shared/backlog-md/backlog-md-project'
+import {
+  syncBacklogMdCheckout,
+  type BacklogMdSyncResult
+} from '../../../../../shared/backlog-md/backlog-md-sync'
+import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { joinPath } from '@/lib/path'
 import { translate } from '@/i18n/i18n'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
+import {
+  createRuntimePath,
+  writeRuntimeFile
+} from '@/runtime/files/mutations/runtime-file-mutation-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { buildWorkspaceFileContext } from '@/runtime/files/workspace-file-host-routing'
-
-const MAX_TASK_FILES = 1000
-const READ_CONCURRENCY = 8
+import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
+import {
+  fastForwardRuntimeGit,
+  fetchRuntimeGit,
+  getRuntimeGitUpstreamStatus
+} from '@/runtime/source-control/git/runtime-git-sync-client'
+import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 
 export type BacklogMdRepoTasks =
-  | { status: 'ready'; repo: Repo; folder: string; config: BacklogMdConfig; tasks: BacklogMdTask[] }
-  | { status: 'no-backlog'; repo: Repo }
+  | {
+      status: 'ready'
+      repo: Repo
+      checkout: Worktree
+      folder: string
+      config: BacklogMdConfig
+      tasks: BacklogMdTask[]
+      unreadable: number
+    }
+  | { status: 'no-backlog'; repo: Repo; checkout: Worktree }
   | { status: 'error'; repo: Repo; message: string }
 
-/** Reads the repo's default checkout, the same working copy the backlog CLI reads. */
+function samePath(a: string, b: string): boolean {
+  const trim = (path: string): string => path.replace(/[\\/]+$/, '')
+  return trim(a) === trim(b)
+}
+
+/** The project's Backlog.md checkout setting when set, else the default checkout the backlog CLI reads. */
+export function resolveBacklogMdCheckout(
+  repo: Repo,
+  worktrees: readonly Worktree[]
+): { checkout: Worktree } | { error: string } {
+  const own = worktrees.filter((worktree) => worktree.repoId === repo.id)
+  const configured = repo.backlogMdCheckoutPath
+  if (configured) {
+    const checkout = own.find((worktree) => samePath(worktree.path, configured))
+    return checkout
+      ? { checkout }
+      : {
+          error: translate(
+            'auto.components.TaskPage.backlogMdCheckoutMissing',
+            'The Backlog.md checkout {{path}} set in project settings is not a workspace of this project. Pick another one in project settings.',
+            { path: configured }
+          )
+        }
+  }
+  const checkout = own.find((worktree) => worktree.isMainWorktree)
+  return checkout
+    ? { checkout }
+    : {
+        error: translate(
+          'auto.components.TaskPage.backlogMdNoCheckout',
+          'This project has no checkout to read.'
+        )
+      }
+}
+
+function checkoutContext(checkout: Worktree): RuntimeFileOperationArgs {
+  return buildWorkspaceFileContext(checkout.id, checkout.path)
+}
+
+/** Every call goes through the checkout's owning host, so orcad/Che projects read and write remotely. */
+function checkoutIo(checkout: Worktree): BacklogMdProjectIo {
+  const context = checkoutContext(checkout)
+  const at = (relativePath: string): string => joinPath(checkout.path, relativePath)
+  return {
+    exists: (path) => runtimePathExists(context, at(path)),
+    readText: async (path) => {
+      const result = await readRuntimeFileContent({
+        target: context.target,
+        filePath: at(path),
+        relativePath: path,
+        worktreeId: checkout.id,
+        connectionId: context.connectionId
+      })
+      return result.isBinary ? null : result.content
+    },
+    listFiles: async (path) =>
+      (await readRuntimeDirectory(context, at(path)))
+        .filter((entry) => !entry.isDirectory && !entry.isSymlink)
+        .map((entry) => entry.name),
+    createDir: (path) => createRuntimePath(context, at(path), 'directory'),
+    writeText: async (path, content) => {
+      await writeRuntimeFile(context, at(path), content)
+    }
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 export async function loadBacklogMdRepoTasks(
   repo: Repo,
   worktrees: readonly Worktree[]
 ): Promise<BacklogMdRepoTasks> {
-  const checkout = worktrees.find(
-    (worktree) => worktree.repoId === repo.id && worktree.isMainWorktree
-  )
-  if (!checkout) {
-    return {
-      status: 'error',
-      repo,
-      message: translate(
-        'auto.components.TaskPage.backlogMdNoCheckout',
-        'This project has no checkout to read.'
-      )
-    }
+  const resolved = resolveBacklogMdCheckout(repo, worktrees)
+  if ('error' in resolved) {
+    return { status: 'error', repo, message: resolved.error }
   }
+  const { checkout } = resolved
   try {
-    const context = buildWorkspaceFileContext(checkout.id, checkout.path)
-    const folder = await findBacklogFolder(context, checkout.path)
-    if (!folder) {
-      return { status: 'no-backlog', repo }
+    const project = await loadBacklogMdProject(checkoutIo(checkout))
+    if (project.status === 'not-initialized') {
+      return { status: 'no-backlog', repo, checkout }
     }
-    const [config, tasks] = await Promise.all([
-      readConfig(context, checkout, folder),
-      readTasks(context, checkout, folder)
-    ])
-    return { status: 'ready', repo, folder, config, tasks }
+    return { ...project, repo, checkout }
   } catch (error) {
-    return {
-      status: 'error',
-      repo,
-      message: error instanceof Error ? error.message : String(error)
-    }
+    return { status: 'error', repo, message: errorMessage(error) }
   }
 }
 
-async function findBacklogFolder(
-  context: RuntimeFileOperationArgs,
-  root: string
-): Promise<string | null> {
-  for (const folder of BACKLOG_MD_FOLDER_NAMES) {
-    if (await runtimePathExists(context, joinPath(root, `${folder}/${BACKLOG_MD_TASKS_FOLDER}`))) {
-      return folder
-    }
-  }
-  return null
+export async function initializeBacklogMdCheckout(repo: Repo, checkout: Worktree): Promise<void> {
+  await initializeBacklogMdProject(checkoutIo(checkout), repo.displayName)
 }
 
-async function readConfig(
-  context: RuntimeFileOperationArgs,
-  checkout: Worktree,
-  folder: string
-): Promise<BacklogMdConfig> {
-  for (const name of BACKLOG_MD_CONFIG_FILE_NAMES) {
-    const relativePath = `${folder}/${name}`
-    if (!(await runtimePathExists(context, joinPath(checkout.path, relativePath)))) {
-      continue
-    }
-    const content = await readText(context, checkout, relativePath)
-    if (content !== null) {
-      return parseBacklogMdConfig(content)
-    }
+/** Null for folder projects: there is no branch to pull, so Sync only re-reads. */
+export async function syncBacklogMdRepoCheckout(
+  repo: Repo,
+  worktrees: readonly Worktree[]
+): Promise<BacklogMdSyncResult | null> {
+  const resolved = resolveBacklogMdCheckout(repo, worktrees)
+  if ('error' in resolved || isFolderRepo(repo)) {
+    return null
   }
-  return { projectName: null, statuses: [...BACKLOG_MD_DEFAULT_STATUSES], defaultStatus: null }
-}
-
-async function readTasks(
-  context: RuntimeFileOperationArgs,
-  checkout: Worktree,
-  folder: string
-): Promise<BacklogMdTask[]> {
-  const tasksFolder = `${folder}/${BACKLOG_MD_TASKS_FOLDER}`
-  const entries = await readRuntimeDirectory(context, joinPath(checkout.path, tasksFolder))
-  const names = entries
-    .filter(
-      (entry) => !entry.isDirectory && !entry.isSymlink && isBacklogMdTaskFileName(entry.name)
-    )
-    .map((entry) => entry.name)
-    .slice(0, MAX_TASK_FILES)
-  const tasks: BacklogMdTask[] = []
-  let next = 0
-  // Bounded fan-out: a remote host answers each read over one connection.
-  const workers = Array.from({ length: Math.min(READ_CONCURRENCY, names.length) }, async () => {
-    while (next < names.length) {
-      const name = names[next++]
-      const content = await readText(context, checkout, `${tasksFolder}/${name}`).catch(() => null)
-      const task = content === null ? null : parseBacklogMdTask(content, name)
-      if (task) {
-        tasks.push(task)
+  const { checkout } = resolved
+  const context: RuntimeGitContext = { ...checkoutContext(checkout), worktreePath: checkout.path }
+  return syncBacklogMdCheckout({
+    status: async () => {
+      const status = await getRuntimeGitStatus(context, {
+        admissionTier: 'interactive',
+        includeLineStats: false
+      })
+      return {
+        branch: status.branch?.replace(/^refs\/heads\//, '') ?? null,
+        dirty: status.entries.some((entry) => entry.area !== 'untracked'),
+        operation: status.conflictOperation === 'unknown' ? null : status.conflictOperation
       }
-    }
+    },
+    fetch: () => fetchRuntimeGit(context),
+    upstream: () => getRuntimeGitUpstreamStatus(context),
+    fastForward: () => fastForwardRuntimeGit(context)
   })
-  await Promise.all(workers)
-  return tasks
-}
-
-async function readText(
-  context: RuntimeFileOperationArgs,
-  checkout: Worktree,
-  relativePath: string
-): Promise<string | null> {
-  const result = await readRuntimeFileContent({
-    target: context.target,
-    filePath: joinPath(checkout.path, relativePath),
-    relativePath,
-    worktreeId: checkout.id,
-    connectionId: context.connectionId
-  })
-  return result.isBinary ? null : result.content
 }

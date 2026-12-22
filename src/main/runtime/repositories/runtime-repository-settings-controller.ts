@@ -63,6 +63,7 @@ type RepositoryUpdates = Partial<
   /** Only `null` clears; `omitUndefined` drops a stripped (undefined) field so it never unbinds. */
   ghAccount?: GhAccountBinding | null
   browserProfileId?: string | null
+  backlogMdCheckoutPath?: string | null
   /** Changes this one hook setting, keeping the rest of the saved row's. */
   setupAgentStartupPolicy?: SetupAgentStartupPolicy
 }

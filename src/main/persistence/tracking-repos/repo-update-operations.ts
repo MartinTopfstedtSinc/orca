@@ -129,6 +129,7 @@ export class RepoUpdatePersistenceOperations {
       hiddenAt?: Repo['hiddenAt'] | null
       ghAccount?: GhAccountBinding | null
       browserProfileId?: string | null
+      backlogMdCheckoutPath?: string | null
     }
   ): Repo | null {
     const repo = findRepoRowForHostScopedWrite(
@@ -206,6 +207,13 @@ export class RepoUpdatePersistenceOperations {
     if ('browserProfileId' in sanitizedUpdates && sanitizedUpdates.browserProfileId == null) {
       delete repo.browserProfileId
       delete sanitizedUpdates.browserProfileId
+    }
+    if (
+      'backlogMdCheckoutPath' in sanitizedUpdates &&
+      sanitizedUpdates.backlogMdCheckoutPath == null
+    ) {
+      delete repo.backlogMdCheckoutPath
+      delete sanitizedUpdates.backlogMdCheckoutPath
     }
     if ('ghAccount' in sanitizedUpdates && sanitizedUpdates.ghAccount == null) {
       delete repo.ghAccount

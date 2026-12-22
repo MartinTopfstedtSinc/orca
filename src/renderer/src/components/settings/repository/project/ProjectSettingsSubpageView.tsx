@@ -17,6 +17,7 @@ import { getRepositoryIconSectionId } from '../repository-settings-targets'
 import { RepositoryIconPicker } from '../identity/RepositoryIconPicker'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
 import { RepositoryJiraProjectSection } from '../RepositoryJiraProjectSection'
+import { RepositoryBacklogMdSection } from '../RepositoryBacklogMdSection'
 import { RepositorySidebarVisibilitySection } from '../RepositorySidebarVisibilitySection'
 import { RepositoryWorkspaceCleanupSection } from '../workspace-cleanup/RepositoryWorkspaceCleanupSection'
 import { RepositoryWorktreeDefaultsSection } from '../worktrees/RepositoryWorktreeDefaultsSection'
@@ -113,6 +114,13 @@ export function ProjectSettingsSubpageView(
               updateRepo={updateSelectedRepo}
               forceVisible
             />
+            {isFolderRepo(repo) ? null : (
+              <RepositoryBacklogMdSection
+                repo={repo}
+                updateRepo={updateSelectedRepo}
+                forceVisible
+              />
+            )}
           </SettingsGroup>
           <RepositorySidebarVisibilitySection
             repo={repo}

@@ -53,7 +53,10 @@ export function TaskPageBacklogMdFilters({
       toast.error(t('auto.components.TaskPage.dfd72673e7', 'Failed to save project selection.'))
     })
   }
-  const refreshLabel = t('auto.components.TaskPage.backlogMdRefresh', 'Reload Backlog.md tasks')
+  const refreshLabel = t(
+    'auto.components.TaskPage.backlogMdSync',
+    'Sync: pull the Backlog.md checkout, then reload tasks'
+  )
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-2">

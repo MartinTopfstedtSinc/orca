@@ -79,6 +79,7 @@ export function registerRepoUpdateHandler(
           hiddenAt?: Repo['hiddenAt'] | null
           ghAccount?: GhAccountBinding | null
           browserProfileId?: string | null
+          backlogMdCheckoutPath?: string | null
         }
       }
     ): Promise<Repo | null> => {
